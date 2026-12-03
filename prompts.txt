@@ -265,3 +265,12 @@ Everything looks okay for now.  You can start with chunk one.
 
 --- SUMMARY ---
 (Started Chunk 1: scaffolding. Summary of the result is in the next entry once the chunk is complete.)
+
+================================================================================
+Entry 17
+Timestamp: 2026-12-02T21:08:00-05:00 (approximate)
+--- PROMPT ---
+(Same prompt as entry 16: "Everything looks okay for now.  You can start with chunk one.")
+
+--- SUMMARY ---
+Completed Chunk 1 (scaffolding): npm-workspaces monorepo (server/ Express 5 + TypeScript + zod, client/ Vite + React), health endpoint with aiMode, error-handling middleware, validated config, JSON logger, vitest tests (4 passing), eslint, docker-compose Postgres, .env.example, README, DECISIONS.md. Renamed web/ to client/ in PLAN.md to match the project rules. Fixed a broken native Rolldown install (clean reinstall) and a test transform failure caused by a stray parent tsconfig. Build, typecheck, lint, tests pass; verified the built server and the Vite proxy by curl.

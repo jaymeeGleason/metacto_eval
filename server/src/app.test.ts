@@ -11,7 +11,7 @@ let server: Server | undefined;
 async function startApp(env: NodeJS.ProcessEnv = {}): Promise<string> {
   const app = createApp(loadConfig(env));
   await new Promise<void>((resolve) => {
-    server = app.listen(0, resolve);
+    server = app.listen(0, () => resolve());
   });
   const { port } = server!.address() as AddressInfo;
   return `http://127.0.0.1:${port}`;
