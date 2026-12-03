@@ -1,11 +1,10 @@
+import type { HealthResponse } from '@feedback/shared';
 import { Router } from 'express';
 import type { Config } from '../config.js';
 import { API_ROUTES, HTTP_STATUS } from '../constants.js';
 import type { Queryable } from '../db/pool.js';
 
-type DatabaseStatus = 'ok' | 'unreachable';
-
-const checkDatabase = async (db: Queryable): Promise<DatabaseStatus> => {
+const checkDatabase = async (db: Queryable): Promise<HealthResponse['database']> => {
   try {
     await db.query('SELECT 1');
     return 'ok';
@@ -21,9 +20,8 @@ export const healthRouter = (config: Config, db: Queryable): Router => {
   router.get(API_ROUTES.HEALTH, async (_req, res) => {
     const database = await checkDatabase(db);
     const isOk = database === 'ok';
-    res
-      .status(isOk ? HTTP_STATUS.OK : HTTP_STATUS.SERVICE_UNAVAILABLE)
-      .json({ status: isOk ? 'ok' : 'degraded', aiMode: config.aiMode, database });
+    const body: HealthResponse = { status: isOk ? 'ok' : 'degraded', aiMode: config.aiMode, database };
+    res.status(isOk ? HTTP_STATUS.OK : HTTP_STATUS.SERVICE_UNAVAILABLE).json(body);
   });
   return router;
 };

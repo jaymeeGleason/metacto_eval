@@ -43,8 +43,10 @@ Postgres uses host port **5433** and the container is named **rocky**, so it doe
 npm test            # server and client tests (vitest)
 npm run lint        # eslint
 npm run typecheck   # tsc, including test files
-npm run build       # builds server (dist/) and client (dist/)
+npm run build       # builds shared (dist/), then server (dist/) and client (dist/)
 ```
+
+`shared/` is compiled to `shared/dist/` because the server and client import it as `@feedback/shared`. `npm install`, `dev:*`, `test`, `typecheck` and `build` all rebuild it first, so you never run that step by hand. The one exception: if you edit `shared/src/` while a dev server is already running, run `npm run build:shared` to pick the change up.
 
 Tests need no Docker, no running Postgres, and no setup. Server tests that touch the database use [PGlite](https://pglite.dev) (a real Postgres engine that runs in memory inside the test process). Each test file gets its own empty database with the real migrations applied, so the real SQL, constraints, and the partitioned `feedback` table are tested, and your demo data can never affect the results.
 
@@ -99,12 +101,14 @@ Tables are created by `server/src/db/migrations/`: `001_init.sql` (`users`, `iss
 
 ```
 .
+├── shared/                  @feedback/shared: API types, enum lists and route paths used by both sides
+│   └── src/                 constants.ts (values), types.ts (wire-format types), index.ts
 ├── server/                  Node + Express + TypeScript API
 │   └── src/
 │       ├── index.ts         Process entry point
 │       ├── app.ts           Builds the Express app from a config and a database
 │       ├── config.ts        Validated environment config
-│       ├── constants.ts     Status codes, routes, defaults, enum value sets
+│       ├── constants.ts     Server-only constants; re-exports the shared ones so imports stay in one place
 │       ├── logger.ts        JSON-lines logger
 │       ├── db/              Pool, migration runner, migrations/, seed/
 │       ├── middleware/      Fake-login identity + PM-only guard, error handling (consistent JSON errors)

@@ -426,3 +426,24 @@ Chunk 4 design decided: job_runs table (migration 002) for last refresh, archive
 
 --- ADDENDUM TO ENTRY 33 (Chunk 4 result; same prompt, no new instruction) ---
 Built Chunk 4 tests-first. Step 1: posted a 27-item plain-English test list + 3 design questions (answered in Entry 33). Step 2: scaffolding (constants, migration 002_job_runs, TicketProvider + mock, AppDeps.tickets, useTestApi helper, stubs) kept all 86 old tests green; then wrote the new tests and ran them: 82 failed for the right reasons (404s from missing routes, "not implemented" stubs), 8 passed trivially (404-for-missing-issue style). Step 3: implemented updateIssue (single write path with updated_at rule), recomputeIssueCounts for one-or-all, note/support/job_run repos, statusRules, issue/support/ticket/job services, requireUser, PATCH/GET detail/notes/support/tickets/jobs routes. First full run: 6 failures, all test bugs (a default parameter turned "anonymous" calls into PM calls; two fixtures had stored counts out of sync with the rows). Fixed the tests openly, not by weakening assertions. Final: 172 server + 9 client tests pass; typecheck/lint/build clean. Live check on real Postgres (rocky): migration 002 applied, all endpoints behaved as tested, demo data reseeded. Updated README, DECISIONS 21-24, PLAN.
+
+================================================================================
+Entry 34
+Timestamp: 2026-12-02T22:36:00-05:00
+--- PROMPT (verbatim) ---
+let's do the follow up first
+
+--- SUMMARY ---
+(No code yet.) Took this as: do architecture follow-up B (shared API types workspace) before Chunk 5. Posted a short plan, a tests-first list, and one design choice (build step vs types-only) for the user to decide before any code, since it adds a workspace.
+
+================================================================================
+Entry 35
+Timestamp: 2026-12-02T22:40:00-05:00
+--- PROMPT (verbatim) ---
+(Form answer) Question shared_shape: Selected option(s) built
+
+--- SUMMARY ---
+Follow-up B approved with a compiled shared package (types plus enum lists, built before server/client run). Proceeding tests-first: scaffold empty workspace, write failing contract tests, then fill in shared and switch server/client over.
+
+--- ADDENDUM TO ENTRIES 34-35 (follow-up B result; no new instruction) ---
+Built follow-up B tests-first. Red: server sharedContract.test.ts (18 runtime + 13 compile-time failures) and client health.test.ts (1 failure) failed for the right reasons. Green: filled shared/src (constants, types), made server/src/constants.ts re-export the shared values (keeping server-only ones), typed the health route body as the shared HealthResponse, and moved the client health call/hook to shared types and routes. Typecheck went clean, so all 13 type-equality checks hold; I then added a field on one side only to prove the guard fails, and reverted. A cold-start run exposed a flake (7 DB test files timed out in beforeAll at 10s while booting PGlite in parallel); fixed with a 30s hookTimeout in server/vitest.config.ts. Result: 190 server + 12 client tests pass in 3 cold runs; lint/typecheck/build clean; lockfile 26 esbuild / 16 rolldown; live check: API and Vite proxy both return health, db:seed works. Docs: README, DECISIONS 25-26, PLAN.

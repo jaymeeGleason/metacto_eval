@@ -139,3 +139,16 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 
 - **What:** Any logged-in user, PMs included, can add or remove their own "Me too". Both are idempotent (the primary key allows one per user). An archived issue returns 409. Counts are recomputed from the rows after every change, not incremented.
 - **Why:** Recomputing means the score cannot drift from the stored rows. Idempotence makes retries and double clicks safe.
+
+## 25. A compiled `shared/` package for API types and constants
+
+- **What:** `@feedback/shared` (an npm workspace) holds the wire-format types (`Issue`, `Feedback`, request bodies, `HealthResponse`, ...) and the values both sides need (route paths, status/priority lists, field limits, the `X-User-Id` header name). It is compiled to `shared/dist/` by `npm run build:shared`, which the install, dev, test, typecheck and build scripts run first. Timestamps are `string` there because that is what JSON delivers. `server/src/constants.ts` re-exports the shared values, so no existing server import changed.
+- **Why:** The client was about to copy the server's shapes by hand, and a renamed field would only fail at runtime. `server/src/sharedContract.test.ts` now fails the build if the server's real return types or zod schemas drift from the shared types, and checks that the re-exported constants are the shared ones. I confirmed it catches drift by adding a field on one side only.
+- **Alternatives:** (1) Types-only package with no build step, simpler, but the enum lists would be duplicated and could disagree. (2) Move the zod schemas into shared too, the strongest guarantee, but the client would then depend on zod. I chose neither: the compiled package plus a drift test.
+- **Cost:** A build step. Editing `shared/src/` while dev servers run needs `npm run build:shared`. A stray tsconfig above this repo (`~/projects/tsconfig.json`) breaks Vite when it loads built files, so `shared/tsconfig.json` includes `dist` to give Vite a nearer config.
+
+## 26. Longer hook timeout for the in-memory database tests
+
+- **What:** `server/vitest.config.ts` sets `hookTimeout` to 30s (default 10s).
+- **Why:** Each database test file boots its own PGlite in a `beforeAll`. In a cold run, 7 starting in parallel sometimes passed 10s (2 failures in 4 cold runs before the change, 0 in 3 after). The tests were fine; the setup was slow.
+- **Cost:** A genuinely hung setup now takes 30s to report instead of 10s.

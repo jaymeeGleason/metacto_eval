@@ -1,11 +1,5 @@
-import { API_ROUTES } from '../constants';
-
-// Mirrors the server's /api/health response. Shared types come in a later chunk.
-export interface HealthResponse {
-  status: 'ok';
-  aiMode: 'mock' | 'anthropic';
-  database: 'ok';
-}
+import { API_ROUTES } from '@feedback/shared';
+import type { HealthResponse } from '@feedback/shared';
 
 // The signal lets the caller cancel the request itself, not just ignore its result.
 export const fetchHealth = async (signal?: AbortSignal): Promise<HealthResponse> => {

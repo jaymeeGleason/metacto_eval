@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    // Lets the include of dist below match the built .js file (globs skip .js unless this is on).
+    "allowJs": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "types": []
+  },
+  // dist is included so tools that look up the nearest tsconfig for the built files (Vite, vitest)
+  // find this one and stop, instead of walking up to some unrelated tsconfig on the machine.
+  // The real compile uses tsconfig.build.json, which only includes src.
+  "include": ["src", "dist"]
+}

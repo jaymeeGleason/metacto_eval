@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { HealthResponse } from '@feedback/shared';
 import { fetchHealth } from '../api/health';
-import type { HealthResponse } from '../api/health';
 import { HEALTH_MAX_ATTEMPTS, HEALTH_RETRY_BASE_DELAY_MS } from '../constants';
 import { retryWithBackoff } from '../utils/retry';
 
