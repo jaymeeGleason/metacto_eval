@@ -10,6 +10,9 @@ export default tseslint.config(
     // Express identifies error handlers by their 4-arg signature, so unused `_next` is required.
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      // Project style: const arrow functions only (see .cursor/rules/arrow-functions.mdc).
+      'func-style': ['error', 'expression'],
+      'prefer-arrow-callback': 'error',
     },
   },
   {

@@ -1,13 +1,18 @@
-# Local Postgres for development. Used from the database chunk onward.
+# Local Postgres for development.
+# The unique project name, container name and host port (5433) keep this from clashing with
+# other Postgres containers on this machine.
+name: metacto-eval
+
 services:
   postgres:
     image: postgres:16
+    container_name: rocky
     environment:
       POSTGRES_USER: feedback
       POSTGRES_PASSWORD: feedback
       POSTGRES_DB: feedback
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

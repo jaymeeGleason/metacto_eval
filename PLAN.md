@@ -67,8 +67,8 @@ client/ (Vite, React, TS)  ->  server/ (Node, Express, TS, Zod)  ->  Postgres (D
 
 | Table | Fields |
 |---|---|
-| `users` | id, name, role (`user` / `admin`). A seeded "Anonymous" user is the default. |
-| `feedback` | id, user_id (nullable), issue_id, title, description, `need_statement` (AI-extracted), created_at, updated_at, archived_at. **Partitioned by `created_at` year.** |
+| `users` | id, name, role (`user` / `admin`), created_at. There is no "Anonymous" user row. |
+| `feedback` | id, user_id (nullable; NULL means anonymous), `submitter_name` (default `Anonymous`), issue_id (nullable until triage), title, description, `need_statement` (AI-extracted), created_at, updated_at, archived_at. **Partitioned by `created_at` year** (2024 to 2027 plus a default partition). Primary key is `(id, created_at)`. |
 | `issues` | id, title, description (AI synopsis), `customer_need`, feedback_count, `support_count`, `demand_score`, `priority` (LOW/MED/HIGH), `status`, `theme`, `scores` (JSON with rationale), `ai_source`, `jira_key`, `jira_url`, `target_date`, created_at, updated_at, archived_at |
 | `notes` | id, user_id, issue_id, note, created_at, updated_at, deleted_at |
 | `issue_support` | issue_id, user_id, created_at. **Primary key (issue_id, user_id)**: one "Me too" per user per issue. *(new)* |
@@ -105,7 +105,7 @@ What ships in the MVP:
 1. **One "Me too" per user per issue**, enforced by the primary key. Idempotent, and a user can toggle it off.
 2. **Half weight.** Support counts 0.5 against 1.0 for a full report. Quick agreement is a weaker signal than writing a request.
 
-**Deliberately deferred** (listed in section 13): blocking the shared Anonymous user from "Me too", a daily cap per user, and excluding users who already submitted to the same issue.
+**Deliberately deferred** (listed in section 13): a daily cap per user, and excluding users who already submitted to the same issue. Anonymous submissions have no user row, so "Me too" always needs a real (fake-login) user.
 
 **Honest limit:** with a fake login dropdown, anyone can switch users and press "Me too" once per user. A single person can still inflate a score. Real protection needs real accounts (email or SSO login, verified identity). The README will say this.
 
@@ -212,7 +212,7 @@ Medium-size chunks: each is a coherent slice (about 20 to 40 minutes of work, 5 
 ## 11. Deliberately left out
 
 - Real auth, passwords, verified identity (so "Me too" spam can't be fully prevented, see section 5a)
-- Further "Me too" anti-spam (daily cap, Anonymous block, no double counting)
+- Further "Me too" anti-spam (daily cap, no double counting)
 - Real Jira (mock tickets only), real Zendesk or Calendar integrations
 - A scheduler or cron (replaced by the Refresh now button)
 - An `epics` table (replaced by Jira fields on the issue)
@@ -241,7 +241,6 @@ These go in the README "Next steps" section.
 - **Real Jira tickets:** add a Jira provider behind `TicketProvider`. The Jira Cloud REST API with an API token is the simplest route. An MCP client against Atlassian's MCP server is another option, but no Jira MCP server is available in the current Cursor session, and MCP tools aren't available to the running app on their own.
 - **"Me too" anti-spam:**
   - Real login (email and password, or SSO) so identities are verified.
-  - Block the shared Anonymous user from "Me too".
   - Daily cap per user (for example 10 per 24 hours).
   - Don't double count a user who already submitted feedback to the same issue.
   - Count distinct users instead of raw feedback rows in `feedback_count`.

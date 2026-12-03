@@ -1,0 +1,24 @@
+---
+description: Use arrow functions, never function declarations
+alwaysApply: true
+---
+
+# Arrow functions
+
+- Write every function as a `const` arrow function. Do not use `function` declarations.
+- This includes exported functions, helpers, React components and hooks:
+  `export const useThing = () => { ... }`, `export const Thing = () => <div />`.
+- Define a function before the code that calls it. Unlike declarations, `const` functions are not hoisted.
+- Callbacks are arrow functions too (`items.map((item) => ...)`).
+- Only exceptions: generators (arrows cannot be generators), constructors and class methods, and code that needs its own `this`.
+- In `.tsx` files a generic arrow needs a trailing comma: `const identity = <T,>(value: T) => value`.
+
+```ts
+// ❌ BAD
+export function loadConfig(env: NodeJS.ProcessEnv): Config { ... }
+
+// ✅ GOOD
+export const loadConfig = (env: NodeJS.ProcessEnv): Config => { ... };
+```
+
+ESLint enforces this with `func-style: expression` and `prefer-arrow-callback`, so `npm run lint` fails on a declaration.

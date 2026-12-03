@@ -274,3 +274,77 @@ Timestamp: 2026-12-02T21:08:00-05:00 (approximate)
 
 --- SUMMARY ---
 Completed Chunk 1 (scaffolding): npm-workspaces monorepo (server/ Express 5 + TypeScript + zod, client/ Vite + React), health endpoint with aiMode, error-handling middleware, validated config, JSON logger, vitest tests (4 passing), eslint, docker-compose Postgres, .env.example, README, DECISIONS.md. Renamed web/ to client/ in PLAN.md to match the project rules. Fixed a broken native Rolldown install (clean reinstall) and a test transform failure caused by a stray parent tsconfig. Build, typecheck, lint, tests pass; verified the built server and the Vite proxy by curl.
+
+================================================================================
+Entry 18
+Timestamp: 2026-12-02T21:06:00-05:00
+--- PROMPT (verbatim) ---
+Let's move to step 2 - make sure to start up the app and make sure it runs before moveing on
+
+--- SUMMARY ---
+(Started Chunk 2: database schema, year partitioning, seed data, and a startup check. Summary of the result is in the next entry once the chunk is complete.)
+
+================================================================================
+Entry 19
+Timestamp: 2026-12-02T21:13:00-05:00
+--- PROMPT (verbatim) ---
+stop - youre starting up the wrong container
+
+--- SUMMARY ---
+Stopped all work. Checked (read-only) which containers exist: this project's compose service was never created; Docker Desktop's launch appears to have auto-restarted containers from another project (fmhh-*), which have since exited. Did not start, stop, or remove anything. Asked the user how to proceed. Files written so far in Chunk 2 (migration, seed data, config/constants changes) remain on disk, unverified.
+
+================================================================================
+Entry 20
+Timestamp: 2026-12-02T21:13:30-05:00
+--- PROMPT (verbatim) ---
+wait - Keep this in the queue - but I have some issues.  Health checks need to be able to retry and the cancelled flag doesn't cancel the request.  @client/src/hooks/useHealth.ts 
+
+--- SUMMARY ---
+Paused Chunk 2 (kept queued). Fixing the health hook: real cancellation via AbortController (signal passed to fetch), retry with exponential backoff that is also abortable, plus a manual Retry button; retry logic extracted to a small tested util.
+
+(Entry 20 result) Health hook fixed: AbortController now cancels the fetch and any pending backoff wait; retry with exponential backoff (4 attempts: 1s, 2s, 4s waits) plus a manual Retry button; retry logic in client/src/utils/retry.ts with 9 client tests (new client test script, vitest added to client). Client typecheck, lint, build and tests pass. Server typecheck fails only because queued Chunk 2 files import pg, which is not installed yet. Could not verify visually: browser tool approval timed out.
+
+================================================================================
+Entry 21
+Timestamp: 2026-12-02T21:16:00-05:00
+--- PROMPT (verbatim) ---
+Also, lets change all function declarations to fat arrow functions - put this in my rules for all projects
+
+--- SUMMARY ---
+Converted all 11 function declarations to const arrow functions (client: App, useHealth, fetchHealth, sleep, retryWithBackoff; server: loadConfig, createApp, healthRouter, write in logger, startApp in test, plus the queued db/pool.ts and db/migrate.ts). Added .cursor/rules/arrow-functions.mdc (project rule) and ESLint func-style/prefer-arrow-callback so lint fails on declarations (verified with a throwaway file). Tests before and after: 4 server + 9 client pass. Could not add a true all-projects rule from a file: Cursor User Rules live in Cursor Settings, not on disk; gave the user the text to paste.
+
+================================================================================
+Entry 22
+Timestamp: 2026-12-02T21:17:00-05:00
+--- PROMPT (verbatim; identical to entry 20, apparently re-sent or queued) ---
+wait - Keep this in the queue - but I have some issues.  Health checks need to be able to retry and the cancelled flag doesn't cancel the request.  @client/src/hooks/useHealth.ts 
+
+--- SUMMARY ---
+No new changes. Verified on disk that the fix from entry 20 is in place (useHealth.ts is 56 lines, uses AbortController and retryWithBackoff, no cancelled flag). The IDE's attached snapshot of the file (31 lines) was the stale pre-fix version.
+
+================================================================================
+Entry 23
+Timestamp: 2026-12-02T21:17:30-05:00
+--- PROMPT (verbatim; identical to entry 21, apparently re-sent or queued) ---
+Also, lets change all function declarations to fat arrow functions - put this in my rules for all projects
+
+--- SUMMARY ---
+No new changes. Re-verified: zero function declarations remain, lint passes, 4 server + 9 client tests pass. The project rule (.cursor/rules/arrow-functions.mdc) and ESLint enforcement from entry 21 are in place. The all-projects rule still has to be pasted into Cursor Settings > Rules > User Rules; it cannot be written from a file.
+
+================================================================================
+Entry 24
+Timestamp: 2026-12-02T21:18:00-05:00
+--- PROMPT (verbatim) ---
+Port 5433 with a unique name - lets call it rocky
+
+--- SUMMARY ---
+(Resumed Chunk 2 with Postgres on host port 5433 in a container named "rocky". Result summary in the next entry once the chunk is complete.)
+
+================================================================================
+Entry 25
+Timestamp: 2026-12-02T21:40:00-05:00 (approximate)
+--- PROMPT ---
+(Same work as entry 24: "Port 5433 with a unique name - lets call it rocky"; this entry is the completed Chunk 2 result.)
+
+--- SUMMARY ---
+Completed Chunk 2 (database + seed + startup check). Postgres runs in container "rocky" on host port 5433 (compose project metacto-eval). Added 001_init.sql (users, issues, feedback partitioned by created_at year 2024-2027 plus default, notes, issue_support), a migration runner, seed data (8 users, 47 messy requests in 15 themes, one stub issue per request), db:migrate/db:seed scripts, pg dependency, DB-aware readiness health check (503 when DB down), graceful shutdown, and client health UI showing database status. Added submitter_name to feedback. Regenerated package-lock.json after incremental installs dropped esbuild platform binaries. Tests: 30 server (incl. 16 real-Postgres tests, none skipped) + 9 client pass; build, typecheck, lint clean. Verified the running app: API health 200 with database ok directly and through the Vite proxy. Updated README, DECISIONS (entries 10-18), PLAN data model.

@@ -54,3 +54,52 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 ## 9. AI mode defaults to `mock`
 
 - **Why:** The app must run with no API key, and a missing key should never crash a demo. The UI shows a "MOCK AI" banner whenever mock mode is on, so nobody mistakes it for real output.
+
+## 10. Postgres on port 5433 in a container named `rocky`
+
+- **Why:** Other Postgres containers on this machine use 5432. A unique container name, host port, and compose project name (`metacto-eval`, which also prefixes the data volume) keep this project from clashing with them.
+- **Cost:** Anyone running it elsewhere must use port 5433 or set `DATABASE_URL`.
+
+## 11. How `feedback` is partitioned
+
+- **What:** Range partitions by `created_at` year (2024 to 2027) plus a default partition. The primary key is `(id, created_at)` and `id` is `bigserial`.
+- **Why:** Postgres requires the partition key in the primary key of a partitioned table, and identity columns on partitioned tables need Postgres 17 (we run 16). The default partition means an insert outside the listed years never fails. Tests check rows land in the right partition and that queries on one year skip the others (partition pruning).
+- **Cost:** Something must create each new year's partition. Until then, rows from 2028 on go to the default partition. This is listed as not done in the README.
+
+## 12. `feedback.submitter_name` added; `user_id NULL` means anonymous
+
+- **What:** A new `submitter_name` column (default `Anonymous`) on `feedback`. There is no "Anonymous" user row.
+- **Why:** The submit form takes a name, and requests imported from Zendesk come from people with no account here. This is a small addition to the data model in the brief.
+- **Alternative:** A seeded "Anonymous" user row (everything anonymous would share one identity, which would also complicate "Me too").
+
+## 13. Plain SQL migrations and a tiny runner
+
+- **Why:** A few migration files and a short runner (`schema_migrations` table, one transaction per file) are easy to read and explain. The SQL is the documentation.
+- **Alternatives:** A migration library or an ORM (more tooling and concepts than this project needs).
+- **Detail:** Enum-like values (roles, statuses, priorities) live in `server/src/constants.ts` and are mirrored by SQL CHECK constraints. A database test inserts every constant value and rejects others, so the two cannot drift silently.
+
+## 14. Seed data: one issue per request for now, with ground-truth labels
+
+- **What:** 47 deliberately messy requests across 15 themes, dated relative to "now" so the demo always looks recent. Each request gets its own issue until the AI triage chunk replaces that stub with real grouping.
+- **Why:** The UI chunks need data before the AI exists. Each seed item also carries a `group` label (never stored in the database) that the eval script will use as ground truth for duplicate detection.
+
+## 15. Database tests use real Postgres, in a separate `feedback_test` database
+
+- **Why:** Partitioning, CHECK constraints, and the primary-key rules are database behaviour. A mock would prove nothing about them.
+- **Detail:** Tests live in one file so parallel test files cannot collide on the shared database. If Postgres is down they show as skipped, not passed.
+- **Alternatives:** An in-memory fake or SQLite (cannot test Postgres partitioning). A fresh container per run (slow).
+
+## 16. Health check is a readiness check
+
+- **What:** `/api/health` returns 503 and `"degraded"` when the database is unreachable. The database is injected into `createApp`, so tests use a fake that is up or down.
+- **Why:** "The API is running" is not useful if it cannot reach its data. The client retries on a non-OK response, so a brief database blip recovers on its own.
+
+## 17. Client health check retries and cancels properly
+
+- **What:** Failures retry with exponential backoff (1s, 2s, 4s, four attempts), and a manual Retry button appears after that. One `AbortController` per run cancels the in-flight `fetch` and any pending wait on unmount or retry. The retry logic is a small utility with its own tests.
+- **Why:** An earlier version only ignored the result of a request it never cancelled, and did not retry.
+
+## 18. Arrow functions only, enforced by lint
+
+- **What:** `func-style: expression` and `prefer-arrow-callback` in ESLint, plus a project rule.
+- **Why:** One consistent style, and the linter catches slips. Cost: `const` functions are not hoisted, so helpers must be defined before use.
