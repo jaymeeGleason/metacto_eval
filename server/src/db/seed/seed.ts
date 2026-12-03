@@ -1,5 +1,6 @@
-import type pg from 'pg';
 import { MS_PER_DAY, MS_PER_MINUTE } from '../../constants.js';
+import type { Db } from '../pool.js';
+import { withTransaction } from '../transaction.js';
 import { SEED_FEEDBACK } from './feedback.js';
 import { SEED_USERS } from './users.js';
 
@@ -16,13 +17,9 @@ const MINUTES_BETWEEN_ROWS = 7;
 //
 // STUB: the one-issue-per-request step below exists only so the UI has data to show before the
 // AI triage pipeline exists. The triage chunk replaces it, so duplicates get grouped into shared issues.
-export const seedDatabase = async (pool: pg.Pool, now: Date = new Date()): Promise<SeedSummary> => {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      'TRUNCATE issue_support, notes, feedback, issues, users RESTART IDENTITY CASCADE',
-    );
+export const seedDatabase = (pool: Db, now: Date = new Date()): Promise<SeedSummary> =>
+  withTransaction(pool, async (client) => {
+    await client.query('TRUNCATE issue_support, notes, feedback, issues, users RESTART IDENTITY CASCADE');
 
     const userIdsByName = new Map<string, number>();
     for (const user of SEED_USERS) {
@@ -34,7 +31,9 @@ export const seedDatabase = async (pool: pg.Pool, now: Date = new Date()): Promi
     }
 
     for (const [index, item] of SEED_FEEDBACK.entries()) {
-      const createdAt = new Date(now.getTime() - item.daysAgo * MS_PER_DAY - index * MINUTES_BETWEEN_ROWS * MS_PER_MINUTE);
+      const createdAt = new Date(
+        now.getTime() - item.daysAgo * MS_PER_DAY - index * MINUTES_BETWEEN_ROWS * MS_PER_MINUTE,
+      );
       const userId = item.userName ? (userIdsByName.get(item.userName) ?? null) : null;
 
       // updated_at starts equal to created_at, so the "last updated" filter works from day one.
@@ -50,12 +49,5 @@ export const seedDatabase = async (pool: pg.Pool, now: Date = new Date()): Promi
       );
     }
 
-    await client.query('COMMIT');
     return { users: SEED_USERS.length, feedback: SEED_FEEDBACK.length, issues: SEED_FEEDBACK.length };
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-};
+  });

@@ -348,3 +348,33 @@ Timestamp: 2026-12-02T21:40:00-05:00 (approximate)
 
 --- SUMMARY ---
 Completed Chunk 2 (database + seed + startup check). Postgres runs in container "rocky" on host port 5433 (compose project metacto-eval). Added 001_init.sql (users, issues, feedback partitioned by created_at year 2024-2027 plus default, notes, issue_support), a migration runner, seed data (8 users, 47 messy requests in 15 themes, one stub issue per request), db:migrate/db:seed scripts, pg dependency, DB-aware readiness health check (503 when DB down), graceful shutdown, and client health UI showing database status. Added submitter_name to feedback. Regenerated package-lock.json after incremental installs dropped esbuild platform binaries. Tests: 30 server (incl. 16 real-Postgres tests, none skipped) + 9 client pass; build, typecheck, lint clean. Verified the running app: API health 200 with database ok directly and through the Vite proxy. Updated README, DECISIONS (entries 10-18), PLAN data model.
+
+================================================================================
+Entry 26
+Timestamp: 2026-12-02T21:47:00-05:00
+--- PROMPT (verbatim) ---
+Okay - let's move on to the next chunk
+
+--- SUMMARY ---
+(Started Chunk 3: core API - fake identity + PM-only guard, POST /feedback, GET /feedback/:issueId, GET /issues with demand_score sorting and status/priority/updated_at filters, with tests. Result summary in the next entry.)
+
+================================================================================
+Entry 27
+Timestamp: 2026-12-02T21:53:30-05:00
+--- PROMPT (verbatim) ---
+can we make a mock service instead of using the database for tests?  I don't want them to fail because the data changed and I don't have a test db atm. 
+
+--- SUMMARY ---
+(Chunk 3 code is written: 85 server tests + 9 client tests pass against Postgres, build/typecheck/lint clean. Paused before the live-curl check and docs to answer this. Stopped the temporary dev server. Compared options for DB-free tests and asked the user to choose before changing anything.)
+
+--- ADDENDUM TO ENTRY 27 (result; same prompt, no new instruction) ---
+User chose in-memory Postgres (PGlite). Added @electric-sql/pglite as a server dev dependency and an adapter in server/src/test/db.ts (exec() for parameterless multi-statement SQL, connect()/release() for transactions). Every DB test file now gets its own empty in-memory database with real migrations; removed the skip-if-no-Postgres wrapper and the serial-files vitest config. Fixed a collation-dependent ORDER BY in a seed test. Completed Chunk 3: fake identity + requireAdmin, POST /api/feedback (anonymous default), GET /api/feedback/:issueId, GET /api/users, GET /api/issues with filters/total/statusCounts, routes/services/repositories layers, withTransaction helper (migrate/seed refactored onto it). Live curl check against seeded data found feedback.id returned as a string (bigserial); cast to int in SQL and added a test. Reinstalled node_modules/lockfile after the incremental install dropped the esbuild platform binary again. Verified with the rocky container: 86 server + 9 client tests pass, typecheck/lint/build clean, demo data reseeded (47/47/8). Updated README (API, tests, structure), DECISIONS (15 rewritten, 19-20 added).
+
+================================================================================
+Entry 28
+Timestamp: 2026-12-02T22:02:00-05:00
+--- PROMPT (verbatim) ---
+@server/src/middleware/identity.ts:38 Let's pull out these as constants
+
+--- SUMMARY ---
+Moved the three client-facing auth error messages in identity.ts into an AUTH_MESSAGES constant in constants.ts (UNKNOWN_USER, NOT_LOGGED_IN, NOT_ADMIN), keeping the user's edited 'Unauthorized' wording. Typecheck, lint, tests re-run.

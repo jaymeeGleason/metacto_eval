@@ -46,7 +46,7 @@ npm run typecheck   # tsc, including test files
 npm run build       # builds server (dist/) and client (dist/)
 ```
 
-The database tests run against a separate `feedback_test` database in the same Postgres, so they never touch demo data. They need `npm run db:up` first. If Postgres is not running they show as **skipped** in the test output, not as passed.
+Tests need no Docker, no running Postgres, and no setup. Server tests that touch the database use [PGlite](https://pglite.dev) (a real Postgres engine that runs in memory inside the test process). Each test file gets its own empty database with the real migrations applied, so the real SQL, constraints, and the partitioned `feedback` table are tested, and your demo data can never affect the results.
 
 ## Configuration
 
@@ -57,6 +57,26 @@ Environment variables are read in one place, `server/src/config.ts`. See `.env.e
 | `PORT` | `3001` | API port |
 | `AI_MODE` | `mock` | `mock` runs with no API key and returns clearly labeled fake AI output. `anthropic` is reserved for the Anthropic integration (not built yet). |
 | `DATABASE_URL` | `postgres://feedback:feedback@localhost:5433/feedback` | Postgres connection string (matches `docker-compose.yml`) |
+
+## API
+
+Errors always look like `{ "error": { "code", "message" } }`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | Readiness: 200, or 503 `degraded` if the database is down |
+| `GET /api/users` | Users for the fake-login dropdown |
+| `POST /api/feedback` | Submit a request `{ title, description, submitterName? }`. Returns 201 `{ feedback, issue }`. Anonymous by default |
+| `GET /api/feedback/:issueId` | All feedback rolled up into one issue (404 if the issue does not exist) |
+| `GET /api/issues` | `{ issues, total, statusCounts }`, sorted by demand score, then priority, then last updated |
+
+`GET /api/issues` filters (all optional): `status` and `priority` (comma list or repeated; `priority` also accepts `UNSET`), `updated_from` and `updated_to` (inclusive `YYYY-MM-DD`, UTC), `include_archived=true`. Bad values return 400.
+
+**Fake login, not security.** The client sends `X-User-Id: <user id>`. No header means an anonymous visitor. An unknown id gets 401. Anyone can claim to be anyone, so this only demonstrates the roles. PM-only endpoints (coming in the next chunk) return 403 to regular users and are enforced on the server, not just hidden in the UI.
+
+**Anonymous by default.** Leaving the name out (or typing "Anonymous") stores the request with no user, even if you are logged in.
+
+**Triage is still a stub.** Every request becomes its own issue until the AI triage chunk groups duplicates.
 
 ## Data model
 
@@ -78,10 +98,12 @@ Tables are created by `server/src/db/migrations/001_init.sql`: `users`, `issues`
 │       ├── constants.ts     Status codes, routes, defaults, enum value sets
 │       ├── logger.ts        JSON-lines logger
 │       ├── db/              Pool, migration runner, migrations/, seed/
-│       ├── middleware/      Error handling (consistent JSON errors)
-│       ├── routes/          HTTP routes (currently /api/health)
+│       ├── middleware/      Fake-login identity + PM-only guard, error handling (consistent JSON errors)
+│       ├── routes/          HTTP routes: parse and validate, then call a service
+│       ├── services/        Business rules (submit feedback, list issues, triage stub)
+│       ├── repositories/    All SQL, one file per table
 │       ├── scripts/         CLI entry points: db:migrate and db:seed
-│       └── test/            Test helpers (test database)
+│       └── test/            Test helpers (in-memory PGlite database, HTTP helpers, fixtures)
 ├── client/                  React + TypeScript (Vite)
 │   └── src/
 │       ├── api/             All HTTP calls live here

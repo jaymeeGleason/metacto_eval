@@ -1,14 +1,15 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type pg from 'pg';
 import { logger } from '../logger.js';
+import type { Db } from './pool.js';
+import { withTransaction } from './transaction.js';
 
 const MIGRATIONS_DIR = path.join(import.meta.dirname, 'migrations');
 const MIGRATIONS_TABLE = 'schema_migrations';
 
 // Applies each .sql file in name order, once, each in its own transaction.
 // Plain SQL files and no library: there are only a few migrations and the SQL is the documentation.
-export const runMigrations = async (pool: pg.Pool): Promise<string[]> => {
+export const runMigrations = async (pool: Db): Promise<string[]> => {
   await pool.query(
     `CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (
        name text PRIMARY KEY,
@@ -26,20 +27,12 @@ export const runMigrations = async (pool: pg.Pool): Promise<string[]> => {
     if (applied.has(file)) continue;
 
     const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8');
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    await withTransaction(pool, async (client) => {
       await client.query(sql);
       await client.query(`INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`, [file]);
-      await client.query('COMMIT');
-      newlyApplied.push(file);
-      logger.info('Applied migration', { file });
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
+    newlyApplied.push(file);
+    logger.info('Applied migration', { file });
   }
 
   return newlyApplied;

@@ -1,21 +1,15 @@
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  ISSUE_STATUSES,
-  MS_PER_DAY,
-  PRIORITIES,
-  USER_ROLES,
-} from '../constants.js';
-import { createFreshTestPool, isPostgresAvailable } from '../test/db.js';
+import { ISSUE_STATUSES, MS_PER_DAY, PRIORITIES, USER_ROLES } from '../constants.js';
+import type { UserRole } from '../constants.js';
+import { createFreshTestPool } from '../test/db.js';
+import { insertIssue, insertUser, truncateAll } from '../test/fixtures.js';
 import { runMigrations } from './migrate.js';
 import { SEED_FEEDBACK } from './seed/feedback.js';
 import { seedDatabase } from './seed/seed.js';
 import { SEED_USERS } from './seed/users.js';
 
-// These need the Postgres container: `npm run db:up`. Without it they show as skipped, not passed.
-const postgresIsUp = await isPostgresAvailable();
-
-describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', () => {
+describe('database', () => {
   let pool: pg.Pool;
 
   beforeAll(async () => {
@@ -27,24 +21,8 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE issue_support, notes, feedback, issues, users RESTART IDENTITY CASCADE');
+    await truncateAll(pool);
   });
-
-  const insertUser = async (name = 'Test User', role = 'user'): Promise<number> => {
-    const { rows } = await pool.query<{ id: number }>(
-      'INSERT INTO users (name, role) VALUES ($1, $2) RETURNING id',
-      [name, role],
-    );
-    return rows[0]!.id;
-  };
-
-  const insertIssue = async (title = 'An issue'): Promise<number> => {
-    const { rows } = await pool.query<{ id: number }>(
-      'INSERT INTO issues (title, description) VALUES ($1, $1) RETURNING id',
-      [title],
-    );
-    return rows[0]!.id;
-  };
 
   const partitionOf = async (createdAt: string): Promise<string> => {
     const { rows } = await pool.query<{ partition: string }>(
@@ -101,7 +79,7 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
 
   describe('timestamps', () => {
     it('fills created_at and updated_at on insert, so updated_at is never null', async () => {
-      await insertIssue();
+      await insertIssue(pool);
       const { rows } = await pool.query<{ created_at: Date; updated_at: Date }>(
         'SELECT created_at, updated_at FROM issues',
       );
@@ -112,7 +90,7 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
 
   describe('constraints', () => {
     it('accept every value in the shared constants (constants and SQL cannot drift)', async () => {
-      for (const role of USER_ROLES) await insertUser(`u-${role}`, role);
+      for (const role of USER_ROLES) await insertUser(pool, `u-${role}`, role);
       for (const status of ISSUE_STATUSES) {
         await pool.query(`INSERT INTO issues (title, description, status) VALUES ('t', 'd', $1)`, [status]);
       }
@@ -124,7 +102,7 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
     });
 
     it('reject values outside the allowed sets', async () => {
-      await expect(insertUser('bad', 'superuser')).rejects.toThrow();
+      await expect(insertUser(pool, 'bad', 'superuser' as UserRole)).rejects.toThrow();
       await expect(
         pool.query(`INSERT INTO issues (title, description, status) VALUES ('t', 'd', 'DONE')`),
       ).rejects.toThrow();
@@ -134,14 +112,14 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
     });
 
     it('default a new issue to status NEW with no priority', async () => {
-      await insertIssue();
+      await insertIssue(pool);
       const { rows } = await pool.query('SELECT status, priority, feedback_count, demand_score FROM issues');
       expect(rows[0]).toEqual({ status: 'NEW', priority: null, feedback_count: 0, demand_score: '0.00' });
     });
 
     it('allow only one "Me too" per user per issue', async () => {
-      const userId = await insertUser();
-      const issueId = await insertIssue();
+      const userId = await insertUser(pool);
+      const issueId = await insertIssue(pool);
       await pool.query('INSERT INTO issue_support (issue_id, user_id) VALUES ($1, $2)', [issueId, userId]);
 
       await expect(
@@ -150,8 +128,8 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
     });
 
     it('keep notes as soft-deletable rows', async () => {
-      const userId = await insertUser('PM', 'admin');
-      const issueId = await insertIssue();
+      const userId = await insertUser(pool, 'PM', 'admin');
+      const issueId = await insertIssue(pool);
       await pool.query('INSERT INTO notes (user_id, issue_id, note) VALUES ($1, $2, $3)', [userId, issueId, 'hi']);
       await pool.query('UPDATE notes SET deleted_at = now()');
 
@@ -214,7 +192,7 @@ describe.skipIf(!postgresIsUp)('database (requires Postgres: npm run db:up)', ()
         `SELECT f.submitter_name, u.name AS user_name
          FROM feedback f LEFT JOIN users u ON u.id = f.user_id
          WHERE f.title IN ('Dashboards take forever to load since last update', 'app is SLOW')
-         ORDER BY f.title`,
+         ORDER BY f.submitter_name`,
       );
       expect(rows).toEqual([
         { submitter_name: 'Anonymous', user_name: null },

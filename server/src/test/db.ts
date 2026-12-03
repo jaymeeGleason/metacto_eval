@@ -1,39 +1,38 @@
-import pg from 'pg';
+import { PGlite } from '@electric-sql/pglite';
+import type { Db } from '../db/pool.js';
 import { runMigrations } from '../db/migrate.js';
 
-// Tests use their own database in the same Postgres, so they can never touch dev data.
-const TEST_DB_NAME = 'feedback_test';
-const baseUrl = process.env.TEST_DATABASE_URL_BASE ?? 'postgres://feedback:feedback@localhost:5433';
+// Just enough of pg's result for the app and the tests: they only read `rows`.
+interface Result {
+  rows: any[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
 
-const ADMIN_URL = `${baseUrl}/postgres`;
-const TEST_URL = `${baseUrl}/${TEST_DB_NAME}`;
-
-export const isPostgresAvailable = async (): Promise<boolean> => {
-  const admin = new pg.Client({ connectionString: ADMIN_URL, connectionTimeoutMillis: 1500 });
-  try {
-    await admin.connect();
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await admin.end().catch(() => undefined);
+const runQuery = async (db: PGlite, sql: string, params?: unknown[]): Promise<Result> => {
+  // PGlite's query() accepts one statement at a time, but our migration files hold many.
+  // pg runs a parameterless string as-is, so mirror that with exec(), which allows several.
+  if (params === undefined) {
+    const results = await db.exec(sql);
+    return { rows: results.at(-1)?.rows ?? [] };
   }
+  return { rows: (await db.query(sql, params)).rows };
 };
 
-// Creates the test database if needed, wipes it, and applies all migrations from scratch.
-export const createFreshTestPool = async (): Promise<pg.Pool> => {
-  const admin = new pg.Client({ connectionString: ADMIN_URL });
-  await admin.connect();
-  try {
-    const { rowCount } = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [TEST_DB_NAME]);
-    if (!rowCount) await admin.query(`CREATE DATABASE ${TEST_DB_NAME}`);
-  } finally {
-    await admin.end();
-  }
+// Wraps PGlite (a real Postgres engine compiled to WASM, running inside the test process) with the
+// small part of the pg.Pool interface the app uses. Tests therefore run the real SQL, the real
+// migrations, and the real partitioned table, with no Docker and no shared database to go stale.
+const asPool = (db: PGlite): Db => {
+  const client = { query: (sql: string, params?: unknown[]) => runQuery(db, sql, params), release: () => undefined };
+  return {
+    query: client.query,
+    // PGlite has one connection, so "checking out a client" just hands back the same one.
+    connect: async () => client,
+    end: () => db.close(),
+  } as unknown as Db;
+};
 
-  const pool = new pg.Pool({ connectionString: TEST_URL });
-  await pool.query('DROP SCHEMA public CASCADE');
-  await pool.query('CREATE SCHEMA public');
+// A brand-new, empty, in-memory database with all migrations applied. Each call is fully isolated.
+export const createFreshTestPool = async (): Promise<Db> => {
+  const pool = asPool(new PGlite());
   await runMigrations(pool);
   return pool;
 };

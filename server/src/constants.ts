@@ -1,14 +1,23 @@
 export const HTTP_STATUS = {
   OK: 200,
+  CREATED: 201,
   BAD_REQUEST: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
-  SERVICE_UNAVAILABLE: 503,
   INTERNAL_SERVER_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
 } as const;
 
 export const API_ROUTES = {
   HEALTH: '/api/health',
+  USERS: '/api/users',
+  FEEDBACK: '/api/feedback',
+  ISSUES: '/api/issues',
 } as const;
+
+// Fake login: the client sends the chosen user's id in this header. Not real security.
+export const USER_ID_HEADER = 'x-user-id';
 
 export const DEFAULT_PORT = 3001;
 
@@ -26,8 +35,17 @@ export const DEFAULT_AI_MODE: AiMode = 'mock';
 
 export const ERROR_CODES = {
   VALIDATION: 'VALIDATION_ERROR',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
   INTERNAL: 'INTERNAL_ERROR',
+} as const;
+
+// Client-facing messages for the fake-login checks.
+export const AUTH_MESSAGES = {
+  UNKNOWN_USER: `Unknown user in ${USER_ID_HEADER} header`,
+  NOT_LOGGED_IN: 'Unauthorized',
+  NOT_ADMIN: 'Unauthorized',
 } as const;
 
 // Enum-like value sets. These are mirrored by CHECK constraints in the SQL migrations;
@@ -54,3 +72,15 @@ export const AI_SOURCES = ['mock', 'anthropic'] as const;
 export type AiSource = (typeof AI_SOURCES)[number];
 
 export const ANONYMOUS_NAME = 'Anonymous';
+
+// Pseudo-priority for the issues filter: matches issues a PM has not prioritized yet.
+export const UNSET_PRIORITY = 'UNSET';
+export const PRIORITY_FILTER_VALUES = [...PRIORITIES, UNSET_PRIORITY] as const;
+export type PriorityFilter = (typeof PRIORITY_FILTER_VALUES)[number];
+
+// A "Me too" counts for half of a full report in demand_score.
+export const SUPPORT_WEIGHT = 0.5;
+
+export const FEEDBACK_TITLE_MAX = 200;
+export const FEEDBACK_DESCRIPTION_MAX = 5000;
+export const SUBMITTER_NAME_MAX = 100;

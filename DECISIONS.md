@@ -83,11 +83,12 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 - **What:** 47 deliberately messy requests across 15 themes, dated relative to "now" so the demo always looks recent. Each request gets its own issue until the AI triage chunk replaces that stub with real grouping.
 - **Why:** The UI chunks need data before the AI exists. Each seed item also carries a `group` label (never stored in the database) that the eval script will use as ground truth for duplicate detection.
 
-## 15. Database tests use real Postgres, in a separate `feedback_test` database
+## 15. Database tests run on in-memory Postgres (PGlite)
 
-- **Why:** Partitioning, CHECK constraints, and the primary-key rules are database behaviour. A mock would prove nothing about them.
-- **Detail:** Tests live in one file so parallel test files cannot collide on the shared database. If Postgres is down they show as skipped, not passed.
-- **Alternatives:** An in-memory fake or SQLite (cannot test Postgres partitioning). A fresh container per run (slow).
+- **What:** Tests that touch the database use PGlite, a real Postgres engine compiled to WASM, running inside the test process. Each test file creates its own empty database and applies the real migrations. A small adapter (`server/src/test/db.ts`) gives it the part of the `pg.Pool` interface the app uses.
+- **Why:** Partitioning, CHECK constraints, sorting, date filters, and the demand-score SQL are database behaviour, so a hand-written fake would test the fake, not the SQL. PGlite needs no Docker, no shared test database, and no setup, and tests cannot go stale or fail because data changed.
+- **Trade-offs:** One extra dev dependency. PGlite is a single connection with `C` collation, so tests must not depend on text sort order (one test did and was fixed). A few Postgres features may differ from a real server; the app itself still runs on Postgres 16.
+- **Alternatives:** Hand-written fake repositories (double the code, re-implements the filter rules, SQL bugs pass). A separate `feedback_test` database in Docker (what this replaced: skipped silently when Postgres was down).
 
 ## 16. Health check is a readiness check
 
@@ -103,3 +104,15 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 
 - **What:** `func-style: expression` and `prefer-arrow-callback` in ESLint, plus a project rule.
 - **Why:** One consistent style, and the linter catches slips. Cost: `const` functions are not hoisted, so helpers must be defined before use.
+
+## 19. API layers: routes, services, repositories
+
+- **What:** Routes parse and validate input (zod) and call a service. Services hold the rules and own transactions. Repositories hold all SQL and return camelCase objects with real numbers and plain `YYYY-MM-DD` dates. Errors are thrown as `AppError` or `ZodError` and become one JSON shape in a single handler.
+- **Why:** Each layer changes for a different reason, and one filter builder serves the list, the total, and the per-status counts, so they cannot disagree.
+- **Cost:** More files than handlers with inline SQL, for an app this small.
+
+## 20. Anonymous by default, and filter semantics
+
+- **What:** A submission is anonymous (no user stored) unless the person types a real name. The "last updated" filter uses inclusive UTC calendar days. `statusCounts` ignores the status filter so the filter options keep their counts, and `total` ignores all filters except the archived toggle.
+- **Why:** Anonymous matches the stated default and avoids attaching a name by accident. Inclusive whole days avoid off-by-one surprises at the boundaries (covered by tests).
+- **Cost:** Date filters are UTC, not the viewer's local time zone.
