@@ -3,8 +3,11 @@ import {
   FEEDBACK_DESCRIPTION_MAX,
   FEEDBACK_TITLE_MAX,
   ISSUE_STATUSES,
+  NOTE_MAX,
+  PRIORITIES,
   PRIORITY_FILTER_VALUES,
   SUBMITTER_NAME_MAX,
+  TICKETS_PER_REQUEST_MAX,
 } from './constants.js';
 
 // Accepts "?x=A,B", "?x=A&x=B", or both, and turns them into one list.
@@ -44,3 +47,24 @@ export const listIssuesQuerySchema = z
     message: 'updated_from must be on or before updated_to',
     path: ['updated_from'],
   });
+
+// PM edits. strictObject rejects unknown fields, so counters, ticket fields and the like can never be
+// set through this endpoint. Archive is one-way, hence the literal `true`.
+export const patchIssueSchema = z
+  .strictObject({
+    priority: z.enum(PRIORITIES).nullable().optional(),
+    status: z.enum(ISSUE_STATUSES).optional(),
+    archived: z.literal(true).optional(),
+  })
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
+    message: 'Provide at least one field to change',
+  });
+
+export const addNoteSchema = z.object({
+  note: z.string().trim().min(1).max(NOTE_MAX),
+});
+
+export const createTicketsSchema = z.object({
+  issueIds: z.array(z.number().int().positive()).min(1).max(TICKETS_PER_REQUEST_MAX),
+  targetDate: z.iso.date(),
+});

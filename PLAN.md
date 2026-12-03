@@ -123,9 +123,9 @@ The AI "customer impact" score also receives `feedback_count`, `support_count` a
 | PATCH | `/issues/:id` | Priority, status (any value), archive. **PM only.** |
 | POST | `/issues/:id/notes` | Add a PM note. **PM only.** |
 | PUT / DELETE | `/issues/:id/support` | Add or remove "Me too" for the current user. One per user per issue. |
-| POST | `/issues/tickets` | Bulk create epic tickets (mock Jira for now) for selected issues, with a target date. Sets status to `IN_BACKLOG` (see section 5 for the rule). **PM only.** |
-| POST | `/jobs/refresh` | **Refresh now**: recompute counts and demand scores (and later rescore, themes). **PM only.** |
-| GET | `/jobs/refresh` | When the last refresh ran and how long it took |
+| POST | `/issues/tickets` | Bulk create epic tickets (mock Jira for now) for selected issues, with a target date. Sets status to `IN_BACKLOG` (see section 5 for the rule). Returns `{ created, skipped }`: archived issues and issues that already have a ticket are skipped with a reason. Unknown id: 404, nothing created. **PM only.** |
+| POST | `/jobs/refresh` | **Refresh now**: recompute counts and demand scores (and later rescore, themes). Returns `{ run }`. **PM only.** |
+| GET | `/jobs/refresh` | `{ lastRun }`: when the last refresh ran, how long it took, how many issues it checked and changed (stored in `job_runs`) |
 | POST | `/ai/issues/:id/brief` | Generate a decision brief  |
 
 ## 7. UI
@@ -174,7 +174,7 @@ Medium-size chunks: each is a coherent slice (about 20 to 40 minutes of work, 5 
 1. **Scaffolding:** monorepo, TypeScript, lint, vitest, `docker-compose.yml` for Postgres, server health endpoint, client "hello", README skeleton, `DECISIONS.md`.
 2. **Database and seed data:** schema, migrations, year partitioning on `feedback`, seeded users, and 30 to 50 messy requests with duplicates, near-duplicates and a few emerging themes. Until the AI triage chunk lands, a stub gives each request its own issue.
 3. **Core API (done):** fake-identity middleware (`X-User-Id`, PM-only guard), `POST /feedback`, `GET /feedback/:issue_id`, `GET /issues` with `demand_score` sorting and the status, priority and `updated_at` filters, with tests (including `updated_at` rules).
-4. **PM and support API:** *(first step: architecture follow-up A, see below)* `PATCH /issues/:id` (priority, status, archive), notes, "Me too" (one per user per issue), `POST /jobs/refresh`, and bulk ticket creation through the mock `TicketProvider` that sets `IN_BACKLOG`, with tests.
+4. **PM and support API (done, built tests-first):** *(first step was architecture follow-up A, see below)* `PATCH /issues/:id` (priority, status, archive), notes, "Me too" (one per user per issue), `POST /jobs/refresh`, and bulk ticket creation through the mock `TicketProvider` that sets `IN_BACKLOG`, with tests.
 5. **Web: core screens:** *(first step: architecture follow-up B, see below)* fake login dropdown, Submit page, and the Issues table with expandable feedback, the filter bar (URL query string), "Me too", ticket key and target date.
 6. **Web: PM controls:** priority and status dropdowns, notes modal, archive confirm modal and "Show archived" toggle, bulk select with create tickets, and the Refresh now button with "last refreshed at".
 
@@ -199,7 +199,7 @@ Medium-size chunks: each is a coherent slice (about 20 to 40 minutes of work, 5 
 
 Each one is done as the first step of the chunk named, so it does not get forgotten. Each needs a DECISIONS.md entry when done.
 
-- **A. One place for issue writes (start of Chunk 4).** Add a single `updateIssue(db, id, changes)` repository function that bumps `updated_at` only when a value actually changed. Put the status-transition rules (ticket creation sets `IN_BACKLOG` only from NEW or UNDER_REVIEW; PMs can set any status) in one `issueService` function. PATCH, archive, bulk tickets and Refresh all go through it, so the "last updated" filter stays truthful. Stakeholder-update drafts (Chunk 12) hook into the same status-change path.
+- **A. One place for issue writes (start of Chunk 4). Done.** Add a single `updateIssue(db, id, changes)` repository function that bumps `updated_at` only when a value actually changed. Put the status-transition rules (ticket creation sets `IN_BACKLOG` only from NEW or UNDER_REVIEW; PMs can set any status) in one small `statusRules` module. PATCH, archive, bulk tickets and Refresh all go through it, so the "last updated" filter stays truthful. Stakeholder-update drafts (Chunk 12) hook into the same status-change path.
 - **B. Shared API types (start of Chunk 5).** Add a small `shared/` workspace package with the wire-format types (and the request zod schemas if it stays simple). Timestamps are `string` there, not `Date`, because that is what the client receives as JSON. Server repositories convert once. The client then has typed API calls. *Needs your OK when we get there: it adds a workspace.*
 - **C. Keep the AI call out of the DB transaction (start of Chunk 7).** Call triage first, outside any transaction, then write the feedback, the issue link and the counts in one short transaction, so a slow LLM call never holds a database connection. Inject `triage` through `AppDeps` (like `db`) so tests can plug in a failing or slow AI. If the AI fails or returns invalid output, fall back to "create a new issue" so a submission is never lost.
 

@@ -7,7 +7,7 @@ import { insertUser, truncateAll } from '../test/fixtures.js';
 import { request, startServer } from '../test/http.js';
 import type { TestServer } from '../test/http.js';
 import { errorHandler } from './errorHandler.js';
-import { identify, requireAdmin } from './identity.js';
+import { identify, requireAdmin, requireUser } from './identity.js';
 
 describe('identity middleware', () => {
   let pool: pg.Pool;
@@ -22,6 +22,9 @@ describe('identity middleware', () => {
     app.use(identify(pool));
     app.get('/whoami', (req, res) => {
       res.json({ user: req.user ?? null });
+    });
+    app.post('/user-only', requireUser, (_req, res) => {
+      res.json({ ok: true });
     });
     app.post('/pm-only', requireAdmin, (_req, res) => {
       res.json({ ok: true });
@@ -59,6 +62,14 @@ describe('identity middleware', () => {
 
     expect(status).toBe(HTTP_STATUS.UNAUTHORIZED);
     expect(body.error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('requireUser: 401 with no user, 200 for any logged-in user including a regular one', async () => {
+    const anonymous = await request(server.baseUrl, '/user-only', { method: 'POST' });
+    const regular = await request(server.baseUrl, '/user-only', { method: 'POST', userId });
+
+    expect(anonymous.status).toBe(HTTP_STATUS.UNAUTHORIZED);
+    expect(regular.status).toBe(HTTP_STATUS.OK);
   });
 
   it('requireAdmin: 401 with no user, 403 for a regular user, 200 for a PM', async () => {

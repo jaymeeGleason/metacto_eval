@@ -1,4 +1,11 @@
-import type { AiSource, IssueStatus, Priority, PriorityFilter, UserRole } from './constants.js';
+import type {
+  AiSource,
+  IssueStatus,
+  Priority,
+  PriorityFilter,
+  TicketSkipReason,
+  UserRole,
+} from './constants.js';
 
 export interface AuthUser {
   id: number;
@@ -39,6 +46,40 @@ export interface Feedback {
   createdAt: Date;
   updatedAt: Date;
   archivedAt: Date | null;
+}
+
+export interface Note {
+  id: number;
+  userId: number;
+  authorName: string;
+  note: string;
+  createdAt: Date;
+}
+
+// What a PM (or ticket creation) may change on an issue. Fields left out are not touched.
+export interface IssueChanges {
+  priority?: Priority | null;
+  status?: IssueStatus;
+  // Archiving is one-way for now, so this can only be true.
+  archived?: true;
+  ticket?: { key: string; url: string; targetDate: string };
+}
+
+export interface JobRun {
+  ranAt: Date;
+  durationMs: number;
+  issuesChecked: number;
+  issuesChanged: number;
+}
+
+export interface SkippedTicket {
+  issueId: number;
+  reason: TicketSkipReason;
+}
+
+export interface TicketBatchResult {
+  created: Issue[];
+  skipped: SkippedTicket[];
 }
 
 export interface IssueFilters {

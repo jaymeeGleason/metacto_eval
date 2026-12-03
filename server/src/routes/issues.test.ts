@@ -1,36 +1,16 @@
-import type pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../app.js';
-import { loadConfig } from '../config.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { API_ROUTES, HTTP_STATUS } from '../constants.js';
-import { createFreshTestPool } from '../test/db.js';
-import { insertIssue, truncateAll } from '../test/fixtures.js';
+import { useTestApi } from '../test/api.js';
+import { insertIssue } from '../test/fixtures.js';
 import type { IssueFixture } from '../test/fixtures.js';
-import { request, startServer } from '../test/http.js';
-import type { TestServer } from '../test/http.js';
 
 describe('issues API', () => {
-  let pool: pg.Pool;
-  let server: TestServer;
+  const api = useTestApi();
 
-  beforeAll(async () => {
-    pool = await createFreshTestPool();
-    server = await startServer(createApp(loadConfig({}), { db: pool }));
-  });
-
-  afterAll(async () => {
-    await server.close();
-    await pool.end();
-  });
-
-  beforeEach(async () => {
-    await truncateAll(pool);
-  });
-
-  const list = (query = '') => request(server.baseUrl, `${API_ROUTES.ISSUES}${query}`);
+  const list = (query = '') => api.request(`${API_ROUTES.ISSUES}${query}`);
   const titles = (body: { issues: { title: string }[] }): string[] => body.issues.map((i) => i.title);
   const seed = async (...fixtures: IssueFixture[]): Promise<void> => {
-    for (const fixture of fixtures) await insertIssue(pool, fixture);
+    for (const fixture of fixtures) await insertIssue(api.pool, fixture);
   };
 
   it('returns an empty list for an empty database', async () => {
@@ -42,7 +22,7 @@ describe('issues API', () => {
 
   it('returns camelCase fields with numbers and a plain date, not strings or Date objects', async () => {
     await seed({ title: 'A', demandScore: 2.5 });
-    await pool.query(`UPDATE issues SET target_date = '2026-03-15'`);
+    await api.pool.query(`UPDATE issues SET target_date = '2026-03-15'`);
 
     const { body } = await list();
 

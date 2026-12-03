@@ -1,38 +1,21 @@
-import type pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../app.js';
-import { loadConfig } from '../config.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { API_ROUTES, FEEDBACK_TITLE_MAX, HTTP_STATUS } from '../constants.js';
-import { createFreshTestPool } from '../test/db.js';
-import { insertFeedbackRow, insertIssue, insertUser, truncateAll } from '../test/fixtures.js';
-import { request, startServer } from '../test/http.js';
-import type { TestServer } from '../test/http.js';
+import { useTestApi } from '../test/api.js';
+import { insertFeedbackRow, insertIssue, insertUser } from '../test/fixtures.js';
 
 describe('feedback API', () => {
-  let pool: pg.Pool;
-  let server: TestServer;
+  const api = useTestApi();
   let aliceId: number;
 
-  beforeAll(async () => {
-    pool = await createFreshTestPool();
-    server = await startServer(createApp(loadConfig({}), { db: pool }));
-  });
-
-  afterAll(async () => {
-    await server.close();
-    await pool.end();
-  });
-
   beforeEach(async () => {
-    await truncateAll(pool);
-    aliceId = await insertUser(pool, 'Alice Nguyen');
+    aliceId = await insertUser(api.pool, 'Alice Nguyen');
   });
 
   const submit = (body: unknown, userId?: number) =>
-    request(server.baseUrl, API_ROUTES.FEEDBACK, { method: 'POST', body, userId });
+    api.request(API_ROUTES.FEEDBACK, { method: 'POST', body, userId });
 
   const countRows = async (table: 'feedback' | 'issues'): Promise<number> => {
-    const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`);
+    const { rows } = await api.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`);
     return rows[0]!.n;
   };
 
@@ -122,27 +105,27 @@ describe('feedback API', () => {
 
   describe('GET /api/feedback/:issueId', () => {
     it('lists the issue feedback newest first and hides archived rows', async () => {
-      const issueId = await insertIssue(pool);
-      await insertFeedbackRow(pool, { issueId, title: 'old', createdAt: '2026-01-01T00:00:00Z' });
-      await insertFeedbackRow(pool, { issueId, title: 'new', createdAt: '2026-02-01T00:00:00Z' });
-      await insertFeedbackRow(pool, { issueId, title: 'gone', archived: true });
-      await insertFeedbackRow(pool, { issueId: await insertIssue(pool), title: 'other issue' });
+      const issueId = await insertIssue(api.pool);
+      await insertFeedbackRow(api.pool, { issueId, title: 'old', createdAt: '2026-01-01T00:00:00Z' });
+      await insertFeedbackRow(api.pool, { issueId, title: 'new', createdAt: '2026-02-01T00:00:00Z' });
+      await insertFeedbackRow(api.pool, { issueId, title: 'gone', archived: true });
+      await insertFeedbackRow(api.pool, { issueId: await insertIssue(api.pool), title: 'other issue' });
 
-      const { status, body } = await request(server.baseUrl, `${API_ROUTES.FEEDBACK}/${issueId}`);
+      const { status, body } = await api.request(`${API_ROUTES.FEEDBACK}/${issueId}`);
 
       expect(status).toBe(HTTP_STATUS.OK);
       expect(body.feedback.map((f: { title: string }) => f.title)).toEqual(['new', 'old']);
     });
 
     it('returns 404 for an issue that does not exist', async () => {
-      const { status, body } = await request(server.baseUrl, `${API_ROUTES.FEEDBACK}/424242`);
+      const { status, body } = await api.request(`${API_ROUTES.FEEDBACK}/424242`);
 
       expect(status).toBe(HTTP_STATUS.NOT_FOUND);
       expect(body.error.code).toBe('NOT_FOUND');
     });
 
     it('returns 400 for a non-numeric id', async () => {
-      const { status } = await request(server.baseUrl, `${API_ROUTES.FEEDBACK}/abc`);
+      const { status } = await api.request(`${API_ROUTES.FEEDBACK}/abc`);
 
       expect(status).toBe(HTTP_STATUS.BAD_REQUEST);
     });
@@ -150,7 +133,7 @@ describe('feedback API', () => {
 
   describe('GET /api/users', () => {
     it('lists users for the fake-login dropdown', async () => {
-      const { status, body } = await request(server.baseUrl, API_ROUTES.USERS);
+      const { status, body } = await api.request(API_ROUTES.USERS);
 
       expect(status).toBe(HTTP_STATUS.OK);
       expect(body.users).toEqual([{ id: aliceId, name: 'Alice Nguyen', role: 'user' }]);

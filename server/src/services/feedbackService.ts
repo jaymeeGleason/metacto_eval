@@ -1,11 +1,11 @@
-import { ANONYMOUS_NAME, ERROR_CODES, HTTP_STATUS } from '../constants.js';
+import { ANONYMOUS_NAME } from '../constants.js';
 import type { Db } from '../db/pool.js';
 import { withTransaction } from '../db/transaction.js';
-import { AppError } from '../errors.js';
 import { insertFeedback, listFeedbackByIssue } from '../repositories/feedbackRepo.js';
-import { findIssueById, recomputeIssueCounts } from '../repositories/issueRepo.js';
+import { recomputeIssueCounts } from '../repositories/issueRepo.js';
 import type { AuthUser, Feedback, Issue } from '../types.js';
 import type { SubmitFeedbackInput } from '../validation.js';
+import { getIssueOrThrow } from './issueService.js';
 import { assignToIssue } from './triage.js';
 
 const isAnonymousName = (name: string | undefined): boolean =>
@@ -34,12 +34,10 @@ export const submitFeedback = (
       description: input.description,
     });
     await recomputeIssueCounts(client, issueId);
-    return { feedback, issue: (await findIssueById(client, issueId))! };
+    return { feedback, issue: await getIssueOrThrow(client, issueId) };
   });
 
 export const getFeedbackForIssue = async (pool: Db, issueId: number): Promise<Feedback[]> => {
-  if (!(await findIssueById(pool, issueId))) {
-    throw new AppError(HTTP_STATUS.NOT_FOUND, ERROR_CODES.NOT_FOUND, `Issue ${issueId} not found`);
-  }
+  await getIssueOrThrow(pool, issueId);
   return listFeedbackByIssue(pool, issueId);
 };

@@ -19,7 +19,7 @@ const MINUTES_BETWEEN_ROWS = 7;
 // AI triage pipeline exists. The triage chunk replaces it, so duplicates get grouped into shared issues.
 export const seedDatabase = (pool: Db, now: Date = new Date()): Promise<SeedSummary> =>
   withTransaction(pool, async (client) => {
-    await client.query('TRUNCATE issue_support, notes, feedback, issues, users RESTART IDENTITY CASCADE');
+    await client.query('TRUNCATE job_runs, issue_support, notes, feedback, issues, users RESTART IDENTITY CASCADE');
 
     const userIdsByName = new Map<string, number>();
     for (const user of SEED_USERS) {

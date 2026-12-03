@@ -116,3 +116,26 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 - **What:** A submission is anonymous (no user stored) unless the person types a real name. The "last updated" filter uses inclusive UTC calendar days. `statusCounts` ignores the status filter so the filter options keep their counts, and `total` ignores all filters except the archived toggle.
 - **Why:** Anonymous matches the stated default and avoids attaching a name by accident. Inclusive whole days avoid off-by-one surprises at the boundaries (covered by tests).
 - **Cost:** Date filters are UTC, not the viewer's local time zone.
+
+## 21. One write path for issue edits, with the `updated_at` rule inside it
+
+- **What:** PM edits (priority, status, archive) and ticket creation all go through one repository function, `updateIssue`. It compares each new value with the stored one in SQL and moves `updated_at` only if something really changed. Refresh and "Me too" use the same idea through `recomputeIssueCounts`, which also runs for one issue or for all of them.
+- **Why:** `updated_at` drives the date filter. Four different writers each re-implementing "bump only on change" would drift. Saving the same value twice, or a Refresh that finds nothing new, must not make issues look freshly updated.
+- **Cost:** The update SQL is built dynamically from the fields given, which is a little harder to read than fixed queries. Tests cover each field and the no-change case.
+
+## 22. Mock tickets: provider interface, derived keys, called outside the transaction
+
+- **What:** `TicketProvider` is an interface injected into `createApp`. The mock derives the key from the issue id (`MOCK-12`, link on `mock-jira.invalid`), so it needs no stored counter. Bulk creation calls the provider first, then saves all results in one short transaction. Archived issues and issues with a ticket are skipped and reported, not treated as errors. An unknown id fails the whole request with 404 and creates nothing.
+- **Why:** A real Jira call is a slow network request and must not hold a database connection. The skip rule makes the button safe to press twice. Failing on unknown ids avoids half-applied batches.
+- **Cost:** If saving fails after the provider succeeds, a ticket exists with nothing pointing at it. Harmless for the mock. A real provider would need a cleanup step.
+
+## 23. "Last refreshed" is stored in a `job_runs` table
+
+- **What:** Each Refresh writes one row (time, duration, issues checked, issues changed). `GET /api/jobs/refresh` returns the latest.
+- **Why:** The answer must survive a server restart, and the history is free. An in-memory value would show "never" after every restart.
+- **Alternative:** Keep it in memory (no migration, but resets on restart).
+
+## 24. "Me too" rules
+
+- **What:** Any logged-in user, PMs included, can add or remove their own "Me too". Both are idempotent (the primary key allows one per user). An archived issue returns 409. Counts are recomputed from the rows after every change, not incremented.
+- **Why:** Recomputing means the score cannot drift from the stored rows. Idempotence makes retries and double clicks safe.

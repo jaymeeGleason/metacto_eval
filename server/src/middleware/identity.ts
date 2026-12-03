@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { AUTH_MESSAGES, ERROR_CODES, HTTP_STATUS, USER_ID_HEADER } from '../constants.js';
 import type { Db } from '../db/pool.js';
 import { AppError } from '../errors.js';
@@ -31,13 +31,23 @@ export const identify =
     next();
   };
 
-// Guard for PM-only writes (priority, notes, archive, tickets, refresh). Enforced here on the server,
-// not just by hiding buttons in the UI.
-export const requireAdmin: RequestHandler = (req, _res, next) => {
+const assertLoggedIn = (req: Request): AuthUser => {
   if (!req.user) {
     throw new AppError(HTTP_STATUS.UNAUTHORIZED, ERROR_CODES.UNAUTHORIZED, AUTH_MESSAGES.NOT_LOGGED_IN);
   }
-  if (req.user.role !== 'admin') {
+  return req.user;
+};
+
+// Guard for actions that need a real (logged-in) user of any role, such as "Me too".
+export const requireUser: RequestHandler = (req, _res, next) => {
+  assertLoggedIn(req);
+  next();
+};
+
+// Guard for PM-only writes (priority, notes, archive, tickets, refresh). Enforced here on the server,
+// not just by hiding buttons in the UI.
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+  if (assertLoggedIn(req).role !== 'admin') {
     throw new AppError(HTTP_STATUS.FORBIDDEN, ERROR_CODES.FORBIDDEN, AUTH_MESSAGES.NOT_ADMIN);
   }
   next();

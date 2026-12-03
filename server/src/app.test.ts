@@ -4,6 +4,7 @@ import { loadConfig } from './config.js';
 import { API_ROUTES, HTTP_STATUS } from './constants.js';
 import type { Db } from './db/pool.js';
 import { request, startServer } from './test/http.js';
+import { createMockTicketProvider } from './tickets/mockTicketProvider.js';
 import type { TestServer } from './test/http.js';
 
 // Fakes with just enough of the pool for the health check, so these tests need no database.
@@ -17,7 +18,7 @@ const downDb = {
 let server: TestServer | undefined;
 
 const startApp = async (env: NodeJS.ProcessEnv = {}, db: Db = healthyDb): Promise<string> => {
-  server = await startServer(createApp(loadConfig(env), { db }));
+  server = await startServer(createApp(loadConfig(env), { db, tickets: createMockTicketProvider() }));
   return server.baseUrl;
 };
 

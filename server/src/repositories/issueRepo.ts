@@ -1,7 +1,7 @@
 import { ISSUE_STATUSES, SUPPORT_WEIGHT, UNSET_PRIORITY } from '../constants.js';
 import type { IssueStatus } from '../constants.js';
 import type { Queryable } from '../db/pool.js';
-import type { Issue, IssueFilters } from '../types.js';
+import type { Issue, IssueChanges, IssueFilters } from '../types.js';
 
 // Aliased to camelCase here so no caller deals with snake_case. demand_score is numeric (a string
 // in node-postgres), and target_date is a date (a local-time Date object), so both are converted in SQL.
@@ -100,25 +100,91 @@ export const insertIssue = async (
   return rows[0]!.id;
 };
 
-// Recomputes the counts and demand score from the source rows. Safe to run any number of times.
-// updated_at moves only when a count actually changed, so a refresh that finds nothing new does not
-// make every issue look freshly updated (that would defeat the "last updated" filter).
-export const recomputeIssueCounts = async (db: Queryable, issueId: number): Promise<void> => {
-  await db.query(
-    `WITH counts AS (
-       SELECT (SELECT count(*) FROM feedback WHERE issue_id = $1 AND archived_at IS NULL)::int AS feedback,
-              (SELECT count(*) FROM issue_support WHERE issue_id = $1)::int AS support
-     )
-     UPDATE issues SET
-       feedback_count = counts.feedback,
-       support_count = counts.support,
-       demand_score = counts.feedback + $2::numeric * counts.support,
-       updated_at = CASE
-         WHEN issues.feedback_count <> counts.feedback OR issues.support_count <> counts.support THEN now()
-         ELSE issues.updated_at
-       END
-     FROM counts
-     WHERE issues.id = $1`,
-    [issueId, SUPPORT_WEIGHT],
+export const findIssuesByIds = async (db: Queryable, ids: number[]): Promise<Issue[]> => {
+  const { rows } = await db.query<Issue>(`SELECT ${ISSUE_COLUMNS} FROM issues WHERE id = ANY($1::int[])`, [ids]);
+  return rows;
+};
+
+// The single write path for PM edits and ticket creation. It owns the updated_at rule: the timestamp
+// moves only when a value really changes, so saving the same value twice does not make an issue look
+// freshly updated (which would defeat the "last updated" filter). Fields left out are not touched.
+export const updateIssue = async (db: Queryable, id: number, changes: IssueChanges): Promise<Issue | null> => {
+  const params: unknown[] = [id];
+  const assignments: string[] = [];
+  const differences: string[] = [];
+
+  const assign = (column: string, value: unknown, cast: string): void => {
+    params.push(value);
+    const placeholder = `$${params.length}::${cast}`;
+    assignments.push(`${column} = ${placeholder}`);
+    differences.push(`${column} IS DISTINCT FROM ${placeholder}`);
+  };
+
+  if (changes.priority !== undefined) assign('priority', changes.priority, 'text');
+  if (changes.status !== undefined) assign('status', changes.status, 'text');
+  if (changes.archived) {
+    // COALESCE keeps the original time when the issue is already archived.
+    assignments.push('archived_at = COALESCE(archived_at, now())');
+    differences.push('archived_at IS NULL');
+  }
+  if (changes.ticket) {
+    assign('jira_key', changes.ticket.key, 'text');
+    assign('jira_url', changes.ticket.url, 'text');
+    assign('target_date', changes.ticket.targetDate, 'date');
+  }
+  if (assignments.length === 0) throw new Error('updateIssue needs at least one change');
+
+  const { rows } = await db.query<Issue>(
+    `UPDATE issues SET ${assignments.join(', ')},
+       updated_at = CASE WHEN ${differences.join(' OR ')} THEN now() ELSE updated_at END
+     WHERE id = $1
+     RETURNING ${ISSUE_COLUMNS}`,
+    params,
   );
+  return rows[0] ?? null;
+};
+
+// A new note or anything else that counts as activity on the issue without changing its columns.
+export const touchIssue = async (db: Queryable, id: number): Promise<void> => {
+  await db.query('UPDATE issues SET updated_at = now() WHERE id = $1', [id]);
+};
+
+export interface RecomputeResult {
+  // How many issues were looked at, and how many actually had a stored value change.
+  checked: number;
+  changed: number;
+}
+
+// Recomputes counts and demand score from the source rows, for one issue or (with no id) for all of
+// them. Safe to run any number of times. Rows whose values are already right are not written at all,
+// and updated_at moves only when a count changed, so a refresh that finds nothing new does not make
+// every issue look freshly updated (that would defeat the "last updated" filter).
+export const recomputeIssueCounts = async (db: Queryable, issueId?: number): Promise<RecomputeResult> => {
+  const { rows } = await db.query<RecomputeResult>(
+    `WITH counts AS (
+       SELECT i.id,
+              (SELECT count(*) FROM feedback f WHERE f.issue_id = i.id AND f.archived_at IS NULL)::int AS feedback,
+              (SELECT count(*) FROM issue_support s WHERE s.issue_id = i.id)::int AS support
+       FROM issues i
+       WHERE $1::int IS NULL OR i.id = $1::int
+     ), updated AS (
+       UPDATE issues SET
+         feedback_count = counts.feedback,
+         support_count = counts.support,
+         demand_score = counts.feedback + $2::numeric * counts.support,
+         updated_at = CASE
+           WHEN issues.feedback_count <> counts.feedback OR issues.support_count <> counts.support THEN now()
+           ELSE issues.updated_at
+         END
+       FROM counts
+       WHERE issues.id = counts.id
+         AND (issues.feedback_count <> counts.feedback
+              OR issues.support_count <> counts.support
+              OR issues.demand_score <> counts.feedback + $2::numeric * counts.support)
+       RETURNING issues.id
+     )
+     SELECT (SELECT count(*) FROM counts)::int AS checked, (SELECT count(*) FROM updated)::int AS changed`,
+    [issueId ?? null, SUPPORT_WEIGHT],
+  );
+  return rows[0]!;
 };

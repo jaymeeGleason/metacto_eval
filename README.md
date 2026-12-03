@@ -69,10 +69,19 @@ Errors always look like `{ "error": { "code", "message" } }`.
 | `POST /api/feedback` | Submit a request `{ title, description, submitterName? }`. Returns 201 `{ feedback, issue }`. Anonymous by default |
 | `GET /api/feedback/:issueId` | All feedback rolled up into one issue (404 if the issue does not exist) |
 | `GET /api/issues` | `{ issues, total, statusCounts }`, sorted by demand score, then priority, then last updated |
+| `GET /api/issues/:id` | `{ issue, notes }` (notes oldest first, with the author name) |
+| `PATCH /api/issues/:id` | **PM only.** `{ priority?: LOW\|MED\|HIGH\|null, status?, archived?: true }`. Unknown fields are rejected. Archive is one-way |
+| `POST /api/issues/:id/notes` | **PM only.** `{ note }`. Returns 201 `{ note }` |
+| `PUT` / `DELETE /api/issues/:id/support` | **Any logged-in user.** "Me too" on or off. Idempotent. 409 on an archived issue. Returns `{ issue }` |
+| `POST /api/issues/tickets` | **PM only.** `{ issueIds, targetDate }`. Creates **mock** Jira epics (`MOCK-<id>`, fake `mock-jira.invalid` links) and moves `NEW` / `UNDER_REVIEW` issues to `IN_BACKLOG`. Archived issues and issues that already have a ticket are skipped and reported: `{ created, skipped }`. 404 if any id does not exist |
+| `POST /api/jobs/refresh` | **PM only.** "Refresh now": recomputes counts and demand for all issues. Returns `{ run: { ranAt, durationMs, issuesChecked, issuesChanged } }` |
+| `GET /api/jobs/refresh` | `{ lastRun }`, or `{ lastRun: null }` if it has never run |
 
 `GET /api/issues` filters (all optional): `status` and `priority` (comma list or repeated; `priority` also accepts `UNSET`), `updated_from` and `updated_to` (inclusive `YYYY-MM-DD`, UTC), `include_archived=true`. Bad values return 400.
 
-**Fake login, not security.** The client sends `X-User-Id: <user id>`. No header means an anonymous visitor. An unknown id gets 401. Anyone can claim to be anyone, so this only demonstrates the roles. PM-only endpoints (coming in the next chunk) return 403 to regular users and are enforced on the server, not just hidden in the UI.
+**Fake login, not security.** The client sends `X-User-Id: <user id>`. No header means an anonymous visitor. An unknown id gets 401. Anyone can claim to be anyone, so this only demonstrates the roles. PM-only endpoints return 401 with no user and 403 to regular users, and are enforced on the server, not just hidden in the UI.
+
+**`updated_at` means something.** It is set on create and changes only when something really changes (new feedback, "Me too" added or removed, a note, a PM edit, a ticket). Saving the same value again, or a Refresh that finds nothing new, leaves it alone, so the "last updated" filter stays truthful.
 
 **Anonymous by default.** Leaving the name out (or typing "Anonymous") stores the request with no user, even if you are logged in.
 
@@ -80,7 +89,7 @@ Errors always look like `{ "error": { "code", "message" } }`.
 
 ## Data model
 
-Tables are created by `server/src/db/migrations/001_init.sql`: `users`, `issues`, `feedback`, `notes`, `issue_support`. Key points:
+Tables are created by `server/src/db/migrations/`: `001_init.sql` (`users`, `issues`, `feedback`, `notes`, `issue_support`) and `002_job_runs.sql` (`job_runs`, one row per Refresh, so "last refreshed" survives a restart). Key points:
 
 - `feedback` is **partitioned by `created_at` year** (2024 to 2027, plus a default partition), so old years can be excluded or detached.
 - `issues` hold the rolled-up synopsis, counts, priority, status, and (later) AI scores and the Jira ticket reference.
@@ -100,8 +109,9 @@ Tables are created by `server/src/db/migrations/001_init.sql`: `users`, `issues`
 │       ├── db/              Pool, migration runner, migrations/, seed/
 │       ├── middleware/      Fake-login identity + PM-only guard, error handling (consistent JSON errors)
 │       ├── routes/          HTTP routes: parse and validate, then call a service
-│       ├── services/        Business rules (submit feedback, list issues, triage stub)
+│       ├── services/        Business rules (feedback, issues, "Me too", tickets, refresh, status rules, triage stub)
 │       ├── repositories/    All SQL, one file per table
+│       ├── tickets/         TicketProvider interface and the mock Jira provider
 │       ├── scripts/         CLI entry points: db:migrate and db:seed
 │       └── test/            Test helpers (in-memory PGlite database, HTTP helpers, fixtures)
 ├── client/                  React + TypeScript (Vite)

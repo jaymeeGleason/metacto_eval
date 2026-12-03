@@ -396,3 +396,33 @@ Sounds good to me.  Please update the plan so we don't forget these things
 
 --- SUMMARY ---
 Updated PLAN.md only (no code): added "Architecture follow-ups" A/B/C (single issue-write path, shared API types, AI call outside the DB transaction with injected triage) to the build order, tagged them as the first step of Chunks 4, 5 and 7, marked Chunk 3 done, and added GET /users and the new GET /issues response shape to the endpoints table.
+
+================================================================================
+Entry 31
+Timestamp: 2026-12-02T22:19:00-05:00
+--- PROMPT (verbatim) ---
+Alright - that is all pushed up and checked over.  Let's go on to chunk 3, but before we do it, I want to introduce a work style idea... for any complete flow (backend -> frontend) can we try to do tests first because we know what we want in the end?  The chunk isn't done until the tests pass (and we have done all the work) - what do you think?
+
+--- SUMMARY ---
+(No code changed.) Noted Chunk 3 is already done, so the next chunk is Chunk 4 (PM and support API). Gave an opinion on test-first: yes, with a plain-English test list reviewed first, failing tests shown, then implementation; done = tests + lint + typecheck + build + live check. Asked the user to confirm the chunk number and whether to record the rule in workflow.mdc.
+
+================================================================================
+Entry 32
+Timestamp: 2026-12-02T22:21:00-05:00
+--- PROMPT (verbatim) ---
+(Form answers) Question chunk: Selected option(s) chunk4 / Question rule: Selected option(s) yes
+
+--- SUMMARY ---
+Confirmed: start Chunk 4 (PM and support API, with architecture follow-up A first) using tests-first. Added the tests-first rule to .cursor/rules/workflow.mdc. Posted the plain-English test list and a few design questions for approval; no Chunk 4 code written yet.
+
+================================================================================
+Entry 33
+Timestamp: 2026-12-02T22:24:00-05:00
+--- PROMPT (verbatim) ---
+(Form answers) Question last_refresh: Selected option(s) table / Question unarchive: Selected option(s) no / Question ticket_key: Selected option(s) from_id
+
+--- SUMMARY ---
+Chunk 4 design decided: job_runs table (migration 002) for last refresh, archive is one-way, mock ticket keys derived from issue id (MOCK-<id>). Proceeding tests-first: scaffolding, then failing tests, then implementation.
+
+--- ADDENDUM TO ENTRY 33 (Chunk 4 result; same prompt, no new instruction) ---
+Built Chunk 4 tests-first. Step 1: posted a 27-item plain-English test list + 3 design questions (answered in Entry 33). Step 2: scaffolding (constants, migration 002_job_runs, TicketProvider + mock, AppDeps.tickets, useTestApi helper, stubs) kept all 86 old tests green; then wrote the new tests and ran them: 82 failed for the right reasons (404s from missing routes, "not implemented" stubs), 8 passed trivially (404-for-missing-issue style). Step 3: implemented updateIssue (single write path with updated_at rule), recomputeIssueCounts for one-or-all, note/support/job_run repos, statusRules, issue/support/ticket/job services, requireUser, PATCH/GET detail/notes/support/tickets/jobs routes. First full run: 6 failures, all test bugs (a default parameter turned "anonymous" calls into PM calls; two fixtures had stored counts out of sync with the rows). Fixed the tests openly, not by weakening assertions. Final: 172 server + 9 client tests pass; typecheck/lint/build clean. Live check on real Postgres (rocky): migration 002 applied, all endpoints behaved as tested, demo data reseeded. Updated README, DECISIONS 21-24, PLAN.

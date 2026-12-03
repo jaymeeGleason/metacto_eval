@@ -14,6 +14,12 @@ This is a 2-3 hour take-home evaluation. Optimize for a working, readable, well-
 - **Never commit or push**: do not run `git commit`, `git push`, `git add`, `git stash`, `git reset`, or any other command that changes git history or remote state, even if a skill or task seems to call for it. The user reviews and commits. Read-only git commands (`status`, `diff`, `log`) are fine.
 - **Medium chunks, one at a time**: the user reviews and commits after each chunk, so work in medium, self-contained slices (for example a whole API area, a set of related screens, or one AI pipeline step, with its tests). Each chunk should leave the project building and tests passing, and have a single purpose (no mixing refactors with features). Explain what you did and why so the user can follow it.
 - **Stop after each chunk**: when a chunk is done, stop. Summarize what changed and which files, report verification results, suggest a commit message (imperative, under 72 chars, e.g., `Add todo list endpoint`), and wait for the user to say go before starting the next chunk. Do not batch several chunks together.
+- **Tests first, per flow**: for any chunk or flow where the end behavior is known (API endpoints, and backend-to-frontend flows):
+  1. Write the test list in plain English (test names, grouped) and get the user's OK before writing code.
+  2. Write the tests and run them; show they fail for the right reason (not a typo or import error).
+  3. Implement until they pass, then run lint, typecheck, build, and a live check (curl or browser).
+  4. A chunk is not done until the tests pass and all the planned work is finished. Never leave red tests for the user to commit.
+  If a test turns out to encode a wrong assumption, say so and change the test openly. Never quietly weaken it to make it pass.
 - **Plans are lists of chunks**: when planning, break the work into ordered medium-size chunks, each reviewable in one sitting, and name each one.
 - **Verify your work**: run the build, tests, and linter after changes and report the results honestly. Never claim something works without running it.
 - **Surface trade-offs**: when you make a meaningful choice, say what you chose and what you gave up, in one or two sentences.
