@@ -378,3 +378,21 @@ Timestamp: 2026-12-02T22:02:00-05:00
 
 --- SUMMARY ---
 Moved the three client-facing auth error messages in identity.ts into an AUTH_MESSAGES constant in constants.ts (UNKNOWN_USER, NOT_LOGGED_IN, NOT_ADMIN), keeping the user's edited 'Unauthorized' wording. Typecheck, lint, tests re-run.
+
+================================================================================
+Entry 29
+Timestamp: 2026-12-02T22:05:00-05:00
+--- PROMPT (verbatim) ---
+Okay - it all looks ok on my end.  Can you do a quick review to see what we can improve architectually?  Bring me 3 ideas and don't do anything with them until I vet them.  
+
+--- SUMMARY ---
+Reviewed the current server/client structure and proposed 3 architecture ideas (no code changed): (1) keep the AI call out of the DB transaction and inject triage as a dependency, (2) one shared wire-format types package for client and server, (3) one place for issue writes that owns the updated_at and status rules. Waiting for the user to vet them.
+
+================================================================================
+Entry 30
+Timestamp: 2026-12-02T22:08:00-05:00
+--- PROMPT (verbatim) ---
+Sounds good to me.  Please update the plan so we don't forget these things
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): added "Architecture follow-ups" A/B/C (single issue-write path, shared API types, AI call outside the DB transaction with injected triage) to the build order, tagged them as the first step of Chunks 4, 5 and 7, marked Chunk 3 done, and added GET /users and the new GET /issues response shape to the endpoints table.
