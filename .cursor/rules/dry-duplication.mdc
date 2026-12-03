@@ -1,0 +1,26 @@
+---
+description: Extract duplicated code into shared functions, hooks, or components without premature abstraction
+alwaysApply: true
+---
+
+# Duplication
+
+- Before writing new code, check whether similar logic already exists and reuse or extend it.
+- **Rule of three**: tolerate duplication twice; on the third occurrence (or when duplicated logic is non-trivial or bug-prone), extract it.
+- Extract into the right home:
+  - repeated JSX → shared component
+  - repeated stateful logic → custom hook
+  - repeated pure logic → util function
+  - repeated server logic → service function or middleware
+  - repeated types → one shared type
+- Name the extraction for what it does, with a narrow, obvious signature. Avoid boolean-flag parameters that fork behavior.
+- Don't merge code that only looks similar but changes for different reasons.
+- When refactoring, keep behavior identical and run tests before and after.
+
+```ts
+// ❌ BAD: same validation copy-pasted in three handlers
+if (!req.body.name || req.body.name.length > 100) return res.status(400).json({ error: 'Invalid name' });
+
+// ✅ GOOD
+const nameSchema = z.string().min(1).max(100); // reused by every handler/schema
+```

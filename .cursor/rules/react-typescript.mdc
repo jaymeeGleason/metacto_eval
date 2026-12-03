@@ -1,0 +1,28 @@
+---
+description: React + TypeScript conventions for the frontend
+globs: client/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# React + TypeScript (client/)
+
+- Functional components and hooks only. One component per file, named exports.
+- Strict TypeScript: no `any`; use `unknown` and narrow. Type props with an interface or type alias.
+- Extract a custom hook (`useThing`) when logic is reused or exceeds ~20 lines.
+- Keep API calls in one module (e.g., `src/api/`), not inside components.
+- Handle loading, error, and empty states for every data fetch.
+- Derive state instead of duplicating it; avoid `useEffect` for things computable during render.
+- Use semantic HTML and label form inputs (basic accessibility counts).
+- Share request/response types with the server where practical.
+
+```tsx
+// ❌ BAD
+const [items, setItems] = useState<any>([]);
+useEffect(() => { fetch('/api/items').then(r => r.json()).then(setItems); }, []);
+
+// ✅ GOOD
+const { items, isLoading, error } = useItems(); // hook wraps api/ + typed result
+if (isLoading) return <Spinner />;
+if (error) return <ErrorMessage error={error} />;
+if (items.length === 0) return <EmptyState />;
+```

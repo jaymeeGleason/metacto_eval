@@ -1,0 +1,33 @@
+---
+description: Node.js + TypeScript conventions for the backend API
+globs: server/**/*.{ts,js}
+alwaysApply: false
+---
+
+# Node.js + TypeScript (server/)
+
+- Strict TypeScript, ES modules, async/await (no raw callbacks).
+- Layer the code: routes (HTTP only) → services (business logic) → data access. Keep handlers thin.
+- Validate all external input (body, query, params) at the boundary, e.g., with `zod`.
+- Use a central error-handling middleware; return consistent JSON errors with correct status codes.
+- Configuration via environment variables with a `.env.example`; never commit secrets.
+- No `console.log` for real logging; use a small logger or at minimum structured messages.
+- Write tests for services and at least the main route happy and error paths.
+
+```ts
+// ❌ BAD
+app.post('/items', async (req, res) => {
+  const item = await db.insert(req.body);
+  res.send(item);
+});
+
+// ✅ GOOD
+app.post('/items', async (req, res, next) => {
+  try {
+    const input = createItemSchema.parse(req.body); // 400 via error middleware
+    res.status(201).json(await itemService.create(input));
+  } catch (err) {
+    next(err);
+  }
+});
+```

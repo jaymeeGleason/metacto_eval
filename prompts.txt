@@ -1,0 +1,267 @@
+PROMPT LOG
+Format per entry: ISO 8601 timestamp, the user's prompt verbatim, then a brief summary of the response.
+Append-only after the one-time correction recorded in entry 6.
+
+================================================================================
+Entry 1
+Timestamp: 2026-12-02T18:55:00-05:00
+--- PROMPT (verbatim) ---
+Add this rule: # Project Rules
+## Prompt Logging
+Every time you receive a new instruction or prompt, append it to prompts.txt in the project root with a timestamp (ISO 8601) and a brief summary of what you did in response. Create the file if it doesn't exist. Keep this log updated throughout all sessions.
+
+--- SUMMARY ---
+Created .cursor/rules/prompt-logging.mdc (alwaysApply). Flagged a conflict with the "Never edit the prompt log" line in workflow.mdc and asked how to resolve it. Did not create prompts.txt yet.
+
+================================================================================
+Entry 2
+Timestamp: 2026-12-02T18:56:00-05:00
+--- PROMPT (verbatim) ---
+yes please
+
+--- SUMMARY ---
+Reworded the workflow.mdc rule to "Prompt log is append-only". Created prompts.txt and logged the first two entries.
+
+================================================================================
+Entry 3
+Timestamp: 2026-12-02T20:01:00-05:00
+--- PROMPT (verbatim) ---
+Read this carefully. It is the full assignment for a technical assessment. Before writing any code, give me a well thought out plan and wait for my approval.
+
+The assignment
+** Design and build an AI-first Feature Intelligence System. It helps a product team turn unstructured feature requests into clear, actionable product decisions.
+** AI must be a core part of how the system solves this, not a bolt-on. It should change the workflow, not just decorate the interface.  Idea: 
+Today we will be creating an app that allows product managers to comb through many requests that come in from something like zendesk ( a part of this project, but keep it very simple for the MVP).
+- Add a simple dropdown on a fake login screen that only allows the user to see the first page if they are a user and they can see both other pages if they are admin.  No password or anything yet.  
+- There is a simple UI for people to input feature ideas, issues they run into, bottlenecks… anything that could possibly be done/fixed by ENG. 
+    - They input their name and a title and description of the issue/request - They can use anonymous - make this default
+- On a separate tab they are then grouped by feature idea/issue (AI will need to help with this) with a synopsis of the issue/feature. 
+- There is a count of users who have reported this issue/feature or something similar.   These can be cross cutting.  A feature and an issue could be for the same thing.  - The user should then be able to bulk select epic level rollups that they can create an epic ticket for and add the project to the calendar for prioritization.  
+- The issue/feature should be listed from highest priority (added by PM) and number of complaints.  First by number of complaints and second by priority. Each epic level issue has the ability to open and show all of the complaints.  
+- The PM needs to have someplace to add these priorities and change them if needed.  A simple drop down with LOW/MED/HIGH would work for the MVP.  
+- The PM should be able to add notes to the rollup issue that is easily seen by other PMs . 
+    - This should be added in a modal
+- issue/features should be able to be archived, but not deleted.  On archival there should be a safety step that prompts the user to make sure.  
+
+DB: 
+Feedback - user feedback - partitioned by created_at year to exclude all really old feedback.  
+  - Id
+  - user_id - optional
+  - issue_id
+  - title
+  - description
+- updated_at
+  - created_at
+  - archived_at - we may want to add a job in the future to auto-archive after so long. 
+
+Note - PM notes
+  - id
+  - user_id
+  - note   - issue_id
+- created_at
+- updated_at
+- deleted_at 
+User -  PMs and issue raisers
+  - id
+  - name
+  - role - for accessing PM screen
+
+Issue - Rolled up general feedback
+  - id
+  - description
+  - feedback_count- idempotent - only updated by a job that happens twice a day and counts all feedback with this issue_id in input table that is not archived  or deleted.
+- updated_at
+- created_at
+  - archived_at  
+ENDPOINTS: 
+— GET /feedback - not sure if we need this yet.  
+GET /feedback/{issue_id}
+POST /feedback
+UPDATE /feedback/{id}  POST /notes
+GET /notes - Let’s think about combining this with GET /inputs.  
+GET /issues
+UPDATE /issues
+
+
+PROBLEM: 
+Product teams get feature requests from customers, prospects, support, and internal stakeholders. As volume grows, they struggle to:
+- Find duplicate or related requests
+- Understand the real customer problem behind each request
+- Separate popular requests from strategically valuable ones
+- Prioritize consistently
+- Keep stakeholders informed about decisions and progress
+- Spend less time manually reviewing, organizing, and summarizing feedback  - Feel free to suggest any changes to the plan above, but do not make any large changes to the basic plan without asking.  
+
+
+Core requirements according to the assessment rules - VERY IMPORTANT - let me know if I missed anything here
+Users can:
+1. Submit a feature request with a title and description
+2. View and discover existing requests
+3. Express interest in or support for a request
+4. Understand how requests are grouped, evaluated, or prioritized
+
+
+AI-first layer
+Pick a high-value point in the request lifecycle and build the AI solution around it. My leading idea is an AI triage pipeline that runs when a request is submitted:
+- Detect likely duplicates and related requests, and offer to merge or link them
+- Extract the underlying customer need (the problem, not the proposed solution)
+- Group requests into themes and surface emerging themes
+- Score each request against configurable business criteria (for example customer impact, strategic fit, effort, revenue or retention risk), with a written rationale for every score
+- Generate a decision brief for product leaders
+- Draft a stakeholder update when a request's status changes
+
+## Technical expectations
+- Production-minded and polished, but keep scope realistic for a take-home - Start with scaffolding, add mvp, and then we can add the fun stuff
+- Use Typescript/React and Nodejs. Use the Anthropic API for the LLM work. You can also use Tavily - I have a few credits left from a different project
+- Use structured outputs (validated JSON schemas) for AI responses, and handle failures and bad output gracefully
+
+- Keep AI logic in its own module with prompts storedd in files, not scattered through the code
+- Include seed data of 30 to 50 realistic, messy feature requests that contain duplicates, near-duplicates, and a few emerging themes, so the demo shows value right away
+- Provide a way to run without an API key (a CLEARLY labeled mock mode) in case there are issues at demo time
+- Add basic tests for the core logic, plus a small evaluation script that checks duplicate detection and scoring quality against a few labeled examples
+- Clean README with setup steps, architecture overview, and a diagram if useful
+- Small, meaningful commits throughout - but I will make these, not you, just notify me when we are done with a small chunk and I will review it before pushing it up.
+
+## How I want to work
+1. First, ask me any clarifying questions you truly need. Keep it to the important ones. Limit this to less than 3 question.
+2. Then propose a plan: the problem we will focus on, the architecture, the data model, the AI pipeline,and a phased build order. Include what you would deliberately leave out.
+3. Wait for my approval before building.
+4. Build in phases. After each phase, summarize what changed and what is next.
+5. Maintain a DECISIONS.md file as we go. Log each major decision, the alternatives considered, and why we chose what we did. I will use it to prepare my Loom.
+6. At the end, write a LOOM_NOTES.md with a suggested walkthrough order, demo flow, and talking points for each item in the list above.
+This should be enough to get you started.  
+
+--- SUMMARY ---
+No code written. Flagged gaps against the core requirements (users could not browse or support requests; the twice-daily count job would look stale in a demo). Proposed architecture, data model, endpoints, UI, AI pipeline, phased chunk list, and exclusions. Asked 2 clarifying questions (database choice, user access to Browse + "Me too").
+
+================================================================================
+Entry 4
+Timestamp: between 2026-12-02T20:01:00-05:00 and 2026-12-02T20:04:00-05:00 (exact time not recorded)
+--- PROMPT (verbatim; answers submitted through the clarifying-question form, not typed) ---
+Question db: Selected option(s) postgres
+Question user_access: Selected option(s) yes_browse
+
+--- SUMMARY ---
+Updated the plan: Postgres via Docker with real year partitioning, and a read-only Browse page with "Me too" for regular users. Asked for final approval before starting Chunk 0.1. No code written.
+
+================================================================================
+Entry 5
+Timestamp: 2026-12-02T20:04:00-05:00
+--- PROMPT (verbatim) ---
+Write out the plan in an MD file and I will review it carefully
+
+--- SUMMARY ---
+Created PLAN.md in the project root with the full plan (requirements coverage, architecture, data model, endpoints, UI, AI pipeline, chunked build order, tests, exclusions, risks). No code written.
+
+================================================================================
+Entry 6
+Timestamp: 2026-12-02T20:07:00-05:00
+--- PROMPT (verbatim) ---
+Wait - I need you to record ALL of my real prompts in prompts.txt.  This is for a coding assessment and how I use AI - please fix the file this ONE time and then only append
+
+--- SUMMARY ---
+One-time rewrite of prompts.txt (explicitly authorized by the user): replaced the earlier paraphrased entries with all prompts recorded verbatim, with real timestamps. From now on the file is append-only, and every new prompt is logged verbatim.
+
+================================================================================
+Entry 7
+Timestamp: 2026-12-02T20:08:00-05:00
+--- PROMPT (verbatim) ---
+perfect.  Thank you.  
+
+--- SUMMARY ---
+Acknowledged. No changes made. Waiting for plan approval (PLAN.md) before starting Chunk 0.1.
+
+================================================================================
+Entry 8
+Timestamp: 2026-12-02T20:20:00-05:00
+--- PROMPT (verbatim) ---
+Lets make a few changes: 
+- lets make it so that everyone sees everything, but only a PM can add priority and notes.
+- We should add issue_support somehow to the ranking  - I am thinking we can  add it to the score, but we need to make sure a person doesn't just spam the button.  Let's think about this.  I don't wnat to do a whole login flow, but we may need to.
+- We don't need epics table.  I was thinking we could use a fake jira account to actually make tickets using the MCP
+-   Make a refresh now button that runs the job.  THat way we don't need to really schedule it.  
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): everyone sees everything with PM-only writes (priority, notes, archive, tickets, refresh); added a demand_score ranking (feedback_count + 0.5 * support_count) with five anti-spam rules and a documented fake-login limit; removed the epics table in favor of jira_key/jira_url/target_date on issues; replaced the twice-daily job and node-cron with a Refresh now button. Flagged that no Jira/Atlassian MCP server is available in this session and asked how the app should create tickets, plus the anti-spam level.
+
+================================================================================
+Entry 9
+Timestamp: 2026-12-02T20:30:00-05:00 (approximate; exact time not recorded)
+--- PROMPT (verbatim; answers submitted through the clarifying-question form) ---
+Question jira: Selected option(s) mock_only
+Question spam: Let's skip this for now, but add it to the todo list for next steps
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): Jira is mock-only for now behind a TicketProvider interface; real Jira moved to next steps. "Me too" anti-spam deferred: only the one-per-user-per-issue primary key and the 0.5 weight ship; the daily cap, Anonymous block, double-count rule and real login are listed as next steps. Added a Next steps section and cleared the open questions.
+
+================================================================================
+Entry 10
+Timestamp: 2026-12-02T20:29:00-05:00
+--- PROMPT (verbatim; sent as two consecutive messages) ---
+We should add filtering on status, date, priority to the table with all the issues
+
+in the UI
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): added a filter bar above the issues table (status multi-select, priority multi-select with "unset", created-date range with presets, clear button, result count, filters in the URL query string, "Show archived" toggle); added matching query params to GET /issues; defined the status enum; added a new chunk 1.7 for the filters and renumbered the later chunks; added filter tests to the test plan.
+
+================================================================================
+Entry 11
+Timestamp: 2026-12-02T20:39:00-05:00
+--- PROMPT (verbatim) ---
+- Love the statuses, but I would like to add them into the filter.  I would also like the status to be auto updated to IN_BACKLOG when the ticket for the epic is created.  It should allow PMs to update the status as well.  
+- FOr the date filter, let's change it to updated_at, but make sure it is filled in on create, also we should update the archive job to look at updated at as well.  
+- Love the toggle
+- I want to talk more about vector DBs - Do you think that is a better idea for this project?  GIve me some detailed feedback on that and why.  
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): added IN_BACKLOG status, auto-set on ticket creation (only from NEW/UNDER_REVIEW), PM status dropdown, every status in the filter with counts; date filter now uses updated_at, set on create, bumped only on meaningful changes (not by a no-op Refresh); future auto-archive job keys off updated_at; kept the Show archived toggle. Gave detailed vector DB feedback in chat (recommend no dedicated vector DB; keep a swappable retriever, measure recall in the eval script, upgrade to pgvector only if needed) and asked for a decision.
+
+================================================================================
+Entry 12
+Timestamp: 2026-12-02T20:45:00-05:00
+--- PROMPT (verbatim) ---
+I honestly don't know.  This is a take home test though, so is it viable to do it and all this other stuff in less than 2 hours since I have spent about an hour on this already?  Can you give me a layman's overview of the possible ones.  If nothing is possible in that short of time, lets just leave it as PG
+
+(Note: the preceding retrieval question form was cancelled by the user without an answer.)
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): settled retrieval as plain Postgres with TF-IDF behind a CandidateRetriever interface (no vector DB, no pgvector), moved embeddings/pgvector to next steps. In chat: gave a layman's overview of the four retrieval options with time costs, an honest assessment that the full plan does not fit in under 2 hours, and a proposed trimmed scope plus batching chunks; asked for a decision.
+
+================================================================================
+Entry 13
+Timestamp: 2026-12-02T20:49:00-05:00
+--- PROMPT (verbatim) ---
+What are the stakeholder drafts?  We can definitely remove the roadmap view and add that on after we get done with the rest.  We have to keep the brief and themes - that is mostly what the customer wants.  
+
+(Note: the preceding scope-trimming question form was cancelled by the user without an answer.)
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): removed the roadmap view from the MVP (target date and ticket key still show in the issues table; roadmap view moved to next steps); recorded decision brief and emerging themes as must-haves. Explained what stakeholder update drafts are and recommended keeping them as the last, cheapest AI extra. Re-asked the batching question in plain text.
+
+================================================================================
+Entry 14
+Timestamp: 2026-12-02T20:51:00-05:00
+--- PROMPT (verbatim) ---
+We really need to keep the stakeholder draft - That is what all the feedback is rolled up to right?  Like the overreaching description for all the feedback under the issue?
+
+--- SUMMARY ---
+Updated PLAN.md only (no code): stakeholder drafts are now a must-have alongside the brief and themes. Clarified that the stakeholder draft is NOT the rollup description: the rollup description is the issue's AI synopsis/customer need set at triage; the decision brief is a PM/leader-facing summary; the stakeholder draft is an outbound status update. Re-asked the batching question.
+
+================================================================================
+Entry 15
+Timestamp: 2026-12-02T20:53:00-05:00
+--- PROMPT (verbatim) ---
+Let's compromise and do medium size chunks  - I want to review and understand all that you are doing.  I'm watttcchiiing you.... hehehe
+
+--- SUMMARY ---
+Rewrote the build order in PLAN.md from ~23 tiny chunks into 14 medium-size chunks (scaffolding, DB+seed, core API, PM/support API, web core screens, web PM controls, AI module+triage, Anthropic provider, scoring, brief, themes, stakeholder drafts, eval script, docs). Updated workflow.mdc to say medium chunks and to allow files within an approved chunk. No scope cut; no code written.
+
+================================================================================
+Entry 16
+Timestamp: 2026-12-02T20:57:00-05:00
+--- PROMPT (verbatim) ---
+Everything looks okay for now.  You can start with chunk one.  
+
+--- SUMMARY ---
+(Started Chunk 1: scaffolding. Summary of the result is in the next entry once the chunk is complete.)

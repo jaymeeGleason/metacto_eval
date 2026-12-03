@@ -1,0 +1,30 @@
+---
+description: Keep magic values out of code by centralizing them in constants files
+globs: {client,server}/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Constants
+
+- No magic numbers or repeated string literals in logic. Name them and put them in the package's constants file:
+  - `client/src/constants.ts`
+  - `server/src/constants.ts`
+- Belongs in constants: HTTP status codes, API route paths, timeouts, limits/page sizes, storage keys, default values, enum-like string sets, UI copy reused in more than one place.
+- Use `as const` objects (or unions) so values are typed; name in `UPPER_SNAKE_CASE` for primitives, `PascalCase` for grouped objects.
+- Environment-derived values go through one config module (e.g., `server/src/config.ts`) and are validated once at startup, not read from `process.env` all over.
+- Values shared by client and server should live in one place (e.g., a shared types/constants package) rather than being duplicated.
+- Don't over-extract: one-off values that are self-explanatory in context, and fixtures inside tests, can stay inline.
+
+```ts
+// ❌ BAD
+if (res.status === 404) { ... }
+setTimeout(retry, 3000);
+fetch('/api/items?limit=20');
+
+// ✅ GOOD
+// constants.ts
+export const HTTP_STATUS = { NOT_FOUND: 404 } as const;
+export const RETRY_DELAY_MS = 3000;
+export const API_ROUTES = { ITEMS: '/api/items' } as const;
+export const DEFAULT_PAGE_SIZE = 20;
+```

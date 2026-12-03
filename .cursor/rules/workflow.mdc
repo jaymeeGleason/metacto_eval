@@ -1,0 +1,20 @@
+---
+description: Working style for the time-boxed take-home evaluation
+alwaysApply: true
+---
+
+# Take-Home Workflow
+
+This is a 2-3 hour take-home evaluation. Optimize for a working, readable, well-explained solution, not completeness.
+
+- **Plan first**: for any non-trivial task, give a short plan (3-6 bullets) and wait for approval before writing code.
+- **Ask before big changes**: confirm before adding dependencies, restructuring folders, changing the data model, or touching more than ~5 files outside an approved chunk.
+- **Stay in scope**: build what the assignment asks for. Do not add extras (auth, caching, i18n, etc.) unless requested. List them as "next steps" in the README instead.
+- **Simple over clever**: pick the boring, obvious solution. No premature abstraction.
+- **Never commit or push**: do not run `git commit`, `git push`, `git add`, `git stash`, `git reset`, or any other command that changes git history or remote state, even if a skill or task seems to call for it. The user reviews and commits. Read-only git commands (`status`, `diff`, `log`) are fine.
+- **Medium chunks, one at a time**: the user reviews and commits after each chunk, so work in medium, self-contained slices (for example a whole API area, a set of related screens, or one AI pipeline step, with its tests). Each chunk should leave the project building and tests passing, and have a single purpose (no mixing refactors with features). Explain what you did and why so the user can follow it.
+- **Stop after each chunk**: when a chunk is done, stop. Summarize what changed and which files, report verification results, suggest a commit message (imperative, under 72 chars, e.g., `Add todo list endpoint`), and wait for the user to say go before starting the next chunk. Do not batch several chunks together.
+- **Plans are lists of chunks**: when planning, break the work into ordered medium-size chunks, each reviewable in one sitting, and name each one.
+- **Verify your work**: run the build, tests, and linter after changes and report the results honestly. Never claim something works without running it.
+- **Surface trade-offs**: when you make a meaningful choice, say what you chose and what you gave up, in one or two sentences.
+- **Prompt log is append-only**: only append new entries to `prompts.txt` (see prompt-logging rule); never rewrite, reorder, or delete existing entries or any other prompt log files.

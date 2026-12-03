@@ -1,0 +1,14 @@
+---
+description: Documentation expectations for the take-home submission
+alwaysApply: true
+---
+
+# Documentation
+
+Reviewers read the docs before the code. Keep them accurate and short.
+
+- **README.md** must always contain: what the project is, prerequisites, install/run/test commands (copy-pasteable), project structure, and a "Next steps / not done" section.
+- **DECISIONS.md**: append a short entry (what, why, alternatives) for each significant technical decision.
+- Update the README in the same change that alters setup, scripts, or structure.
+- Comment the *why*, not the *what*. Skip comments that restate the code.
+- Never invent features or results in docs; only document what exists and was verified.
