@@ -1,33 +1,28 @@
-import { APP_TITLE, HEALTH_MAX_ATTEMPTS, MOCK_AI_LABEL } from './constants';
-import { useHealth } from './hooks/useHealth';
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { HealthBanner } from './components/HealthBanner';
+import { UserPicker } from './components/UserPicker';
+import { APP_TITLE } from './constants';
+import { IssuesPage } from './pages/IssuesPage';
+import { SubmitPage } from './pages/SubmitPage';
 
-export const App = () => {
-  const { health, isLoading, error, attempt, retry } = useHealth();
-  const isRetrying = isLoading && attempt > 1;
-
-  return (
-    <main>
-      {health?.aiMode === 'mock' && <p role="status">{MOCK_AI_LABEL}</p>}
+export const App = () => (
+  <div className="app">
+    <header>
       <h1>{APP_TITLE}</h1>
-      {isLoading && !isRetrying && <p>Checking API...</p>}
-      {isRetrying && (
-        <p role="status">
-          API not responding, retrying (attempt {attempt} of {HEALTH_MAX_ATTEMPTS})...
-        </p>
-      )}
-      {error && (
-        <div role="alert">
-          <p>API unreachable: {error}</p>
-          <button type="button" onClick={retry}>
-            Retry
-          </button>
-        </div>
-      )}
-      {health && (
-        <p>
-          API status: {health.status}, database: {health.database}
-        </p>
-      )}
+      <nav>
+        <NavLink to="/issues">Issues</NavLink>
+        <NavLink to="/submit">Submit</NavLink>
+      </nav>
+      <UserPicker />
+    </header>
+    <HealthBanner />
+    <main>
+      <Routes>
+        <Route path="/" element={<Navigate to="/issues" replace />} />
+        <Route path="/issues" element={<IssuesPage />} />
+        <Route path="/submit" element={<SubmitPage />} />
+        <Route path="*" element={<p>Page not found.</p>} />
+      </Routes>
     </main>
-  );
-};
+  </div>
+);

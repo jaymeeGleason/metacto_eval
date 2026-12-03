@@ -89,11 +89,26 @@ export interface IssueList {
   total: number;
   // Matches per status, ignoring the status filter itself so the filter options keep their counts.
   statusCounts: Record<IssueStatus, number>;
+  // Ids of the issues the requesting user has said "Me too" on. Empty for an anonymous visitor.
+  supportedIssueIds: number[];
 }
 
 export interface IssueDetail {
   issue: Issue;
   notes: Note[];
+}
+
+export interface UsersResponse {
+  users: User[];
+}
+
+export interface FeedbackListResponse {
+  feedback: Feedback[];
+}
+
+// Returned by the single-issue writes, such as "Me too".
+export interface IssueResponse {
+  issue: Issue;
 }
 
 export interface SubmitFeedbackResponse {

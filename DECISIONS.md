@@ -80,7 +80,7 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 
 ## 14. Seed data: one issue per request for now, with ground-truth labels
 
-- **What:** 47 deliberately messy requests across 15 themes, dated relative to "now" so the demo always looks recent. Each request gets its own issue until the AI triage chunk replaces that stub with real grouping.
+- **What:** 47 deliberately messy requests across 15 themes, dated relative to "now" so the demo always looks recent. Each request gets its own issue until the AI triage chunk replaces that stub with real grouping. *(Changed by decision 30: the seed now groups by label.)*
 - **Why:** The UI chunks need data before the AI exists. Each seed item also carries a `group` label (never stored in the database) that the eval script will use as ground truth for duplicate detection.
 
 ## 15. Database tests run on in-memory Postgres (PGlite)
@@ -152,3 +152,31 @@ Each entry: what we chose, why, and what we gave up. Entries marked *(planned)* 
 - **What:** `server/vitest.config.ts` sets `hookTimeout` to 30s (default 10s).
 - **Why:** Each database test file boots its own PGlite in a `beforeAll`. In a cold run, 7 starting in parallel sometimes passed 10s (2 failures in 4 cold runs before the change, 0 in 3 after). The tests were fine; the setup was slow.
 - **Cost:** A genuinely hung setup now takes 30s to report instead of 10s.
+
+## 27. The client's tools: React Router, React Query, and screen tests with a fake API
+
+- **What:** `react-router-dom` for the two pages and the URL, `@tanstack/react-query` for loading data, and Testing Library with jsdom for screen tests. The screen tests run the whole app against `client/src/test/fakeApi.ts`, a small in-memory stand-in for the server that records every request.
+- **Why:** The filters must live in the URL, so a router is needed anyway. React Query gives loading, error, retry and refetch states for free, which is most of what this UI does. Testing whole screens against a fake API checks what a person sees and what the client sends, without a server or a database.
+- **Alternatives:** A hand-written router and plain `fetch` hooks (no dependencies, but more code to own and test). Mocking each API function per test (shorter, but then the real request building is never exercised).
+- **Cost:** Three runtime/dev dependency groups. The fake API can drift from the real server, so it copies the rules the screens depend on (filtering, "Me too" scoring, 401 without a user), and the shared types keep the response shapes honest. It does not simulate date filters, so those are tested only as "the right query is sent".
+- **Checked:** I broke the code on purpose in seven places (for example "Me too" shown on archived issues, sending a name for anonymous submits) and each break failed at least one test.
+
+## 28. The URL is the filter state
+
+- **What:** The Issues page reads its filters from the address bar and writes changes back to it. The URL uses the same parameter names as the API (`status=NEW,PLANNED&priority=UNSET&updated_from=...`), and one function builds that string for both. Values are written in a fixed order, and unknown or invalid values in a pasted URL are ignored. Filter changes replace the history entry instead of adding one.
+- **Why:** A filtered view can be shared or reloaded, and there is no second copy of the state to keep in sync. Using the API's names means the address bar shows exactly what the server was asked.
+- **Cost:** Dates are read as UTC days, like the server, so the quick presets are UTC too and can differ from the viewer's local "today" for a few hours.
+
+## 29. `GET /api/issues` returns `supportedIssueIds`
+
+- **What:** The list response now includes the ids of the issues the caller has said "Me too" on (empty for an anonymous visitor). It is not affected by the filters.
+- **Why:** The button has to show pressed or not, and survive a reload. The server is the only place that knows. No database change and no change to the `Issue` type.
+- **Alternatives:** A `supportedByMe` flag on every issue (handier in the UI, but it widens `Issue`, so every response that returns an issue would need it). Remembering clicks only in the browser (wrong after a reload or on another browser).
+- **Cost:** One extra small query per list request.
+
+## 30. The demo seed groups requests by theme and adds a demo overlay
+
+- **What:** `db:seed` now creates one issue per theme (15) instead of one per request (47), using the hidden `group` label in the seed file. A small overlay (`server/src/db/seed/demoState.ts`) then sets statuses and priorities for six themes, gives two of them a mock ticket with a target date, and adds 12 "Me too" rows from people who did not report that theme. Counts are stored already correct, so a Refresh on fresh seed data changes nothing. Seed tickets are made by the same function as the mock provider's.
+- **Why:** With one issue per request, every demo issue had one report, no "Me too", status NEW and no ticket, so the UI could not show most of what it does. This gives the demo busy and quiet issues across every kind of state.
+- **Alternatives:** A separate `db:seed:demo` script on top of the raw data (keeps the messy one-per-request data available, but needs a second command to see anything useful). Clicking through the UI by hand (not repeatable).
+- **Cost:** It is a stub, like the one it replaces. The grouping uses the answer key that the future eval script is meant to check the AI against, so it must be removed when AI triage lands. The overlay is keyed by that same label, so it will need re-keying to whatever issues the AI creates. An issue's `updated_at` is its latest request, not the time the overlay was applied.

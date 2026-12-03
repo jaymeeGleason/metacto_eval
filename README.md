@@ -2,7 +2,7 @@
 
 An AI-first tool that turns unstructured feature requests and issue reports into grouped, prioritized, explained product decisions. Product managers review AI-grouped issues instead of raw tickets.
 
-> **Status: work in progress (scaffolding and database done).** The repo has an API with a health endpoint (it checks Postgres), the database schema with year-partitioned feedback, 47 seeded demo requests, and a React page that calls the API. The feature screens and the AI come next. See [PLAN.md](PLAN.md) for the full plan and build order, and [DECISIONS.md](DECISIONS.md) for the reasoning behind technical choices.
+> **Status: work in progress (chunks 1 to 5 of 14 done).** The repo has the API (feedback, issues with filters, notes, "Me too", mock tickets, Refresh now), a Postgres schema with year-partitioned feedback, 47 seeded demo requests grouped into 15 issues, and a React app with fake login, a Submit page and a filterable Issues table. The PM controls and the AI come next. See [PLAN.md](PLAN.md) for the full plan and build order, and [DECISIONS.md](DECISIONS.md) for the reasoning behind technical choices.
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ npm run build       # builds shared (dist/), then server (dist/) and client (dis
 
 `shared/` is compiled to `shared/dist/` because the server and client import it as `@feedback/shared`. `npm install`, `dev:*`, `test`, `typecheck` and `build` all rebuild it first, so you never run that step by hand. The one exception: if you edit `shared/src/` while a dev server is already running, run `npm run build:shared` to pick the change up.
 
-Tests need no Docker, no running Postgres, and no setup. Server tests that touch the database use [PGlite](https://pglite.dev) (a real Postgres engine that runs in memory inside the test process). Each test file gets its own empty database with the real migrations applied, so the real SQL, constraints, and the partitioned `feedback` table are tested, and your demo data can never affect the results.
+Tests need no Docker, no running Postgres, and no setup. Client screen tests run in a simulated browser (jsdom with Testing Library) against a fake API in `client/src/test/fakeApi.ts`, so they need no server either. Server tests that touch the database use [PGlite](https://pglite.dev) (a real Postgres engine that runs in memory inside the test process). Each test file gets its own empty database with the real migrations applied, so the real SQL, constraints, and the partitioned `feedback` table are tested, and your demo data can never affect the results.
 
 ## Configuration
 
@@ -70,7 +70,7 @@ Errors always look like `{ "error": { "code", "message" } }`.
 | `GET /api/users` | Users for the fake-login dropdown |
 | `POST /api/feedback` | Submit a request `{ title, description, submitterName? }`. Returns 201 `{ feedback, issue }`. Anonymous by default |
 | `GET /api/feedback/:issueId` | All feedback rolled up into one issue (404 if the issue does not exist) |
-| `GET /api/issues` | `{ issues, total, statusCounts }`, sorted by demand score, then priority, then last updated |
+| `GET /api/issues` | `{ issues, total, statusCounts, supportedIssueIds }`, sorted by demand score, then priority, then last updated. `supportedIssueIds` lists the issues the caller has said "Me too" on (empty when anonymous) |
 | `GET /api/issues/:id` | `{ issue, notes }` (notes oldest first, with the author name) |
 | `PATCH /api/issues/:id` | **PM only.** `{ priority?: LOW\|MED\|HIGH\|null, status?, archived?: true }`. Unknown fields are rejected. Archive is one-way |
 | `POST /api/issues/:id/notes` | **PM only.** `{ note }`. Returns 201 `{ note }` |
@@ -87,7 +87,7 @@ Errors always look like `{ "error": { "code", "message" } }`.
 
 **Anonymous by default.** Leaving the name out (or typing "Anonymous") stores the request with no user, even if you are logged in.
 
-**Triage is still a stub.** Every request becomes its own issue until the AI triage chunk groups duplicates.
+**Triage is still a stub.** The seed groups requests into issues using a hidden theme label. Requests submitted through the app each become their own issue until the AI triage chunk groups duplicates.
 
 ## Data model
 
@@ -95,7 +95,7 @@ Tables are created by `server/src/db/migrations/`: `001_init.sql` (`users`, `iss
 
 - `feedback` is **partitioned by `created_at` year** (2024 to 2027, plus a default partition), so old years can be excluded or detached.
 - `issues` hold the rolled-up synopsis, counts, priority, status, and (later) AI scores and the Jira ticket reference.
-- Seed data (`server/src/db/seed/`) is 47 deliberately messy requests with duplicates, near-duplicates, and two emerging themes. For now each request gets its own issue. The AI triage chunk will group them.
+- Seed data (`server/src/db/seed/`) is 47 deliberately messy requests with duplicates, near-duplicates, and two emerging themes. For now they are grouped into 15 issues by a hidden theme label, with a small demo overlay (statuses, priorities, two mock tickets, 12 "Me too") so every kind of issue shows up. The AI triage chunk replaces the grouping.
 
 ## Project structure
 
@@ -120,10 +120,15 @@ Tables are created by `server/src/db/migrations/`: `001_init.sql` (`users`, `iss
 │       └── test/            Test helpers (in-memory PGlite database, HTTP helpers, fixtures)
 ├── client/                  React + TypeScript (Vite)
 │   └── src/
-│       ├── api/             All HTTP calls live here
-│       ├── hooks/           Data hooks (loading, error, retry states)
-│       ├── utils/           Small tested helpers (retry with backoff)
-│       └── App.tsx          Health check page
+│       ├── api/             All HTTP calls live here (one fetch wrapper, one file per resource)
+│       ├── context/         Fake-login current user (remembered in localStorage)
+│       ├── hooks/           Data hooks (React Query for issues, details, "Me too"; health check)
+│       ├── components/      Header pieces, filter bar, issues table and rows, "Me too" button
+│       ├── pages/           Issues and Submit pages
+│       ├── screens/         Screen tests (one file per area), run against the fake API
+│       ├── test/            Test helpers: fake API, render helper, setup
+│       ├── utils/           Small tested helpers (filters <-> URL, retry with backoff, stored user)
+│       └── App.tsx          Header, navigation and routes
 ├── docker-compose.yml       Local Postgres ("rocky", port 5433)
 ├── PLAN.md                  Plan, data model, build order
 ├── DECISIONS.md             Technical decisions and alternatives
@@ -132,4 +137,4 @@ Tables are created by `server/src/db/migrations/`: `001_init.sql` (`users`, `iss
 
 ## Next steps / not done
 
-The feature screens and the AI are still to be built. The build order is in [PLAN.md](PLAN.md) (14 chunks). Deliberately deferred items, such as real authentication, real Jira integration, further "Me too" anti-spam, a roadmap view, and embeddings for duplicate detection, are listed in PLAN.md under "Next steps". Also not done yet: a job or migration that creates the next year's `feedback` partition (until then, rows from 2028 on go to the default partition).
+The web app so far has the fake login, the Submit page and the read-only Issues table with filters and "Me too". The PM controls (priority, status, notes, archive, tickets, Refresh now) and all the AI work are still to be built. The build order is in [PLAN.md](PLAN.md) (14 chunks). Deliberately deferred items, such as real authentication, real Jira integration, further "Me too" anti-spam, a roadmap view, and embeddings for duplicate detection, are listed in PLAN.md under "Next steps". Also not done yet: a job or migration that creates the next year's `feedback` partition (until then, rows from 2028 on go to the default partition).

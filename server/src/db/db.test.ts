@@ -2,6 +2,8 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ISSUE_STATUSES, MS_PER_DAY, PRIORITIES, USER_ROLES } from '../constants.js';
 import type { UserRole } from '../constants.js';
+import { recomputeIssueCounts } from '../repositories/issueRepo.js';
+import { createMockTicketProvider } from '../tickets/mockTicketProvider.js';
 import { createFreshTestPool } from '../test/db.js';
 import { insertIssue, insertUser, truncateAll } from '../test/fixtures.js';
 import { runMigrations } from './migrate.js';
@@ -140,26 +142,59 @@ describe('database', () => {
 
   describe('seedDatabase', () => {
     const NOW = new Date('2026-12-02T12:00:00Z');
+    const THEMES = [...new Set(SEED_FEEDBACK.map((f) => f.group))];
 
-    it('loads every user and request, each linked to an issue', async () => {
+    // The issue for a theme is titled after its first request in the seed file.
+    const titleOf = (group: string): string => SEED_FEEDBACK.find((f) => f.group === group)!.title;
+
+    interface SeededIssue {
+      id: number;
+      title: string;
+      status: string;
+      priority: string | null;
+      feedback_count: number;
+      support_count: number;
+      demand_score: number;
+      jira_key: string | null;
+      jira_url: string | null;
+      target_date: string | null;
+      created_at: Date;
+      updated_at: Date;
+    }
+
+    const seededIssue = async (group: string): Promise<SeededIssue> => {
+      const { rows } = await pool.query<SeededIssue>(
+        `SELECT id, title, status, priority, feedback_count, support_count, demand_score::float8 AS demand_score,
+                jira_key, jira_url, to_char(target_date, 'YYYY-MM-DD') AS target_date, created_at, updated_at
+         FROM issues WHERE title = $1`,
+        [titleOf(group)],
+      );
+      expect(rows).toHaveLength(1);
+      return rows[0]!;
+    };
+
+    it('loads every user and request, grouped into one issue per theme, plus some "Me too"', async () => {
       const summary = await seedDatabase(pool, NOW);
 
       expect(summary).toEqual({
         users: SEED_USERS.length,
         feedback: SEED_FEEDBACK.length,
-        issues: SEED_FEEDBACK.length,
+        issues: THEMES.length,
+        supports: 12,
       });
       const { rows } = await pool.query(
         `SELECT (SELECT count(*)::int FROM users) AS users,
                 (SELECT count(*)::int FROM feedback) AS feedback,
                 (SELECT count(*)::int FROM feedback WHERE issue_id IS NULL) AS unassigned,
-                (SELECT count(*)::int FROM issues WHERE feedback_count = 1 AND demand_score = 1) AS ready_issues`,
+                (SELECT count(*)::int FROM issues) AS issues,
+                (SELECT count(*)::int FROM issue_support) AS supports`,
       );
       expect(rows[0]).toEqual({
         users: SEED_USERS.length,
         feedback: SEED_FEEDBACK.length,
         unassigned: 0,
-        ready_issues: SEED_FEEDBACK.length,
+        issues: THEMES.length,
+        supports: 12,
       });
     });
 
@@ -167,22 +202,161 @@ describe('database', () => {
       await seedDatabase(pool, NOW);
       await seedDatabase(pool, NOW);
 
-      const { rows } = await pool.query('SELECT count(*)::int AS n FROM feedback');
-      expect(rows[0]!.n).toBe(SEED_FEEDBACK.length);
+      const { rows } = await pool.query(
+        `SELECT (SELECT count(*)::int FROM feedback) AS feedback,
+                (SELECT count(*)::int FROM issues) AS issues,
+                (SELECT count(*)::int FROM issue_support) AS supports`,
+      );
+      expect(rows[0]).toEqual({ feedback: SEED_FEEDBACK.length, issues: THEMES.length, supports: 12 });
     });
 
-    it('dates requests relative to now and sets issue updated_at equal to created_at', async () => {
+    describe('more than one person reporting', () => {
+      it('puts every request of a theme on one issue, with a report count that matches its feedback rows', async () => {
+        await seedDatabase(pool, NOW);
+
+        const { rows } = await pool.query(
+          `SELECT i.title, i.feedback_count, count(f.id)::int AS feedback_rows
+           FROM issues i LEFT JOIN feedback f ON f.issue_id = i.id
+           GROUP BY i.id`,
+        );
+        expect(rows.every((row) => row.feedback_count === row.feedback_rows)).toBe(true);
+
+        const expected = (group: string) => SEED_FEEDBACK.filter((f) => f.group === group).length;
+        expect((await seededIssue('perf')).feedback_count).toBe(expected('perf'));
+        expect((await seededIssue('perf')).feedback_count).toBe(7);
+        expect((await seededIssue('sso')).feedback_count).toBe(5);
+      });
+
+      it('has reports from several different people on the slow-dashboards issue', async () => {
+        await seedDatabase(pool, NOW);
+
+        const { rows } = await pool.query<{ people: number }>(
+          `SELECT count(DISTINCT f.submitter_name)::int AS people
+           FROM feedback f JOIN issues i ON i.id = f.issue_id WHERE i.title = $1`,
+          [titleOf('perf')],
+        );
+        expect(rows[0]!.people).toBeGreaterThanOrEqual(5);
+      });
+
+      it('keeps unrelated one-off requests as their own single-report issues', async () => {
+        await seedDatabase(pool, NOW);
+
+        for (const group of ['noise', 'billing', 'typo', 'vague']) {
+          expect((await seededIssue(group)).feedback_count).toBe(1);
+        }
+      });
+    });
+
+    describe('"Me too"', () => {
+      it('adds demand: one report each plus half a point per "Me too"', async () => {
+        await seedDatabase(pool, NOW);
+
+        const expectedDemand: Record<string, number> = {
+          perf: 8.5,
+          sso: 6,
+          notifications: 6,
+          export_data: 5.5,
+          dark_mode: 4.5,
+          mobile: 4.5,
+          noise: 1,
+        };
+        for (const [group, demand] of Object.entries(expectedDemand)) {
+          expect((await seededIssue(group)).demand_score).toBe(demand);
+        }
+        expect((await seededIssue('perf')).support_count).toBe(3);
+        expect((await seededIssue('noise')).support_count).toBe(0);
+      });
+
+      it('is never added by the person who reported the issue', async () => {
+        await seedDatabase(pool, NOW);
+
+        const { rows } = await pool.query(
+          `SELECT s.issue_id, s.user_id FROM issue_support s
+           JOIN feedback f ON f.issue_id = s.issue_id AND f.user_id = s.user_id`,
+        );
+        expect(rows).toEqual([]);
+      });
+
+      it('includes a PM supporting an issue, like any other logged-in user', async () => {
+        await seedDatabase(pool, NOW);
+
+        const { rows } = await pool.query(
+          `SELECT count(*)::int AS n FROM issue_support s JOIN users u ON u.id = s.user_id WHERE u.role = 'admin'`,
+        );
+        expect(rows[0].n).toBeGreaterThanOrEqual(1);
+      });
+    });
+
+    describe('statuses and priorities', () => {
+      it('spreads the main themes over different statuses and priorities', async () => {
+        await seedDatabase(pool, NOW);
+
+        const expected: Record<string, [status: string, priority: string | null]> = {
+          perf: ['IN_PROGRESS', 'HIGH'],
+          sso: ['PLANNED', 'HIGH'],
+          export_data: ['IN_BACKLOG', 'MED'],
+          dark_mode: ['SHIPPED', 'MED'],
+          notifications: ['UNDER_REVIEW', null],
+          noise: ['DECLINED', 'LOW'],
+        };
+        for (const [group, [status, priority]] of Object.entries(expected)) {
+          const issue = await seededIssue(group);
+          expect([group, issue.status, issue.priority]).toEqual([group, status, priority]);
+        }
+      });
+
+      it('leaves every other theme new and unprioritized', async () => {
+        await seedDatabase(pool, NOW);
+        const withState = ['perf', 'sso', 'export_data', 'dark_mode', 'notifications', 'noise'];
+
+        for (const group of THEMES.filter((g) => !withState.includes(g))) {
+          const issue = await seededIssue(group);
+          expect([group, issue.status, issue.priority]).toEqual([group, 'NEW', null]);
+        }
+      });
+    });
+
+    describe('tickets', () => {
+      it('gives exactly the SSO and CSV-export issues a mock ticket, in the mock provider\'s own format', async () => {
+        await seedDatabase(pool, NOW);
+        const provider = createMockTicketProvider();
+
+        const { rows } = await pool.query<{ title: string }>('SELECT title FROM issues WHERE jira_key IS NOT NULL ORDER BY title');
+        expect(rows.map((row) => row.title)).toEqual([titleOf('export_data'), titleOf('sso')].sort());
+
+        for (const group of ['sso', 'export_data']) {
+          const issue = await seededIssue(group);
+          const ticket = await provider.createEpic({ id: issue.id, title: issue.title });
+          expect({ key: issue.jira_key, url: issue.jira_url }).toEqual(ticket);
+        }
+      });
+
+      it('sets a target date in the future for each ticket', async () => {
+        await seedDatabase(pool, NOW);
+
+        expect((await seededIssue('sso')).target_date).toBe('2027-01-16');
+        expect((await seededIssue('export_data')).target_date).toBe('2027-02-15');
+      });
+    });
+
+    it('stores counts that a Refresh would leave unchanged', async () => {
       await seedDatabase(pool, NOW);
 
-      const { rows } = await pool.query<{ title: string; created_at: Date; updated_at: Date }>(
-        `SELECT title, created_at, updated_at FROM issues WHERE title = 'app is SLOW'`,
-      );
-      const seed = SEED_FEEDBACK.find((f) => f.title === 'app is SLOW')!;
-      const expectedAgeDays = (NOW.getTime() - rows[0]!.created_at.getTime()) / MS_PER_DAY;
+      expect(await recomputeIssueCounts(pool)).toEqual({ checked: THEMES.length, changed: 0 });
+    });
 
-      expect(expectedAgeDays).toBeGreaterThanOrEqual(seed.daysAgo);
-      expect(expectedAgeDays).toBeLessThan(seed.daysAgo + 1);
-      expect(rows[0]!.updated_at).toEqual(rows[0]!.created_at);
+    it('dates an issue from its first request to its latest one', async () => {
+      await seedDatabase(pool, NOW);
+
+      const issue = await seededIssue('perf');
+      const ages = SEED_FEEDBACK.filter((f) => f.group === 'perf').map((f) => f.daysAgo);
+      const ageDays = (date: Date) => (NOW.getTime() - date.getTime()) / MS_PER_DAY;
+
+      // Index and minute offsets spread requests apart, so each age is the whole day plus a little.
+      expect(ageDays(issue.created_at)).toBeGreaterThanOrEqual(Math.max(...ages));
+      expect(ageDays(issue.created_at)).toBeLessThan(Math.max(...ages) + 1);
+      expect(ageDays(issue.updated_at)).toBeGreaterThanOrEqual(Math.min(...ages));
+      expect(ageDays(issue.updated_at)).toBeLessThan(Math.min(...ages) + 1);
     });
 
     it('links named submissions to their user and leaves anonymous ones without a user', async () => {

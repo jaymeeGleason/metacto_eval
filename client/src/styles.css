@@ -1,0 +1,146 @@
+:root {
+  --border: #d0d7de;
+  --muted: #57606a;
+  --accent: #0969da;
+  --warn-bg: #fff8c5;
+  --error-bg: #ffebe9;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1f2328;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+  flex: 1;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+nav a.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.user-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.banner {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--warn-bg);
+}
+
+.banner-error {
+  background: var(--error-bg);
+}
+
+[role='alert'] {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--error-bg);
+}
+
+form > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  max-width: 40rem;
+}
+
+.field-error {
+  color: #cf222e;
+  margin: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.filters fieldset {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.filters label {
+  display: block;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+td small {
+  display: block;
+  color: var(--muted);
+}
+
+.demand {
+  font-weight: 600;
+}
+
+tr.archived {
+  color: var(--muted);
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.support-button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+
+.issue-details {
+  padding: 0.5rem 0 0.5rem 1rem;
+}

@@ -11,6 +11,7 @@ import {
   updateIssue,
 } from '../repositories/issueRepo.js';
 import { insertNote, listNotes } from '../repositories/noteRepo.js';
+import { listSupportedIssueIds } from '../repositories/supportRepo.js';
 import type { AuthUser, Issue, IssueChanges, IssueFilters, IssueList, Note } from '../types.js';
 
 const notFound = (issueId: number): AppError =>
@@ -23,15 +24,17 @@ export const getIssueOrThrow = async (db: Queryable, issueId: number): Promise<I
   return issue;
 };
 
-export const listIssues = async (pool: Db, filters: IssueFilters): Promise<IssueList> => {
+export const listIssues = async (pool: Db, filters: IssueFilters, user?: AuthUser): Promise<IssueList> => {
   // Three views of the same table, built from the same filter rules:
   // the filtered list, the unfiltered total, and per-status counts that ignore the status filter.
-  const [issues, total, statusCounts] = await Promise.all([
+  // The fourth is the viewer's own "Me too" set, so the UI can show which buttons are pressed.
+  const [issues, total, statusCounts, supportedIssueIds] = await Promise.all([
     queryIssues(pool, filters),
     countIssues(pool, { includeArchived: filters.includeArchived }),
     countIssuesByStatus(pool, { ...filters, statuses: undefined }),
+    user ? listSupportedIssueIds(pool, user.id) : [],
   ]);
-  return { issues, total, statusCounts };
+  return { issues, total, statusCounts, supportedIssueIds };
 };
 
 export const getIssueDetail = async (pool: Db, issueId: number): Promise<{ issue: Issue; notes: Note[] }> => ({

@@ -135,4 +135,46 @@ describe('"Me too": PUT and DELETE /api/issues/:id/support', () => {
       expect(await readUpdatedAt(api.pool, archivedId)).toBe(LONG_AGO);
     });
   });
+
+  // The Issues page needs to know which "Me too" buttons are already pressed for the logged-in user.
+  describe('GET /api/issues: supportedIssueIds', () => {
+    const list = (as: number | null, query = '') =>
+      api.request(`${API_ROUTES.ISSUES}${query}`, { userId: as ?? undefined });
+
+    it('is empty for an anonymous visitor', async () => {
+      await support('PUT', userId);
+
+      expect((await list(null)).body.supportedIssueIds).toEqual([]);
+    });
+
+    it('lists the issues this user supports, lowest id first', async () => {
+      const second = await insertIssue(api.pool);
+      await support('PUT', userId, second);
+      await support('PUT', userId, issueId);
+
+      expect((await list(userId)).body.supportedIssueIds).toEqual([issueId, second]);
+    });
+
+    it("does not include other users' support", async () => {
+      await support('PUT', pmId);
+
+      expect((await list(userId)).body.supportedIssueIds).toEqual([]);
+    });
+
+    it('drops an issue once the user removes their support', async () => {
+      await support('PUT', userId);
+      await support('DELETE', userId);
+
+      expect((await list(userId)).body.supportedIssueIds).toEqual([]);
+    });
+
+    it('does not depend on the list filters', async () => {
+      await support('PUT', userId);
+
+      const { body } = await list(userId, '?status=SHIPPED');
+
+      expect(body.issues).toEqual([]);
+      expect(body.supportedIssueIds).toEqual([issueId]);
+    });
+  });
 });

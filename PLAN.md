@@ -172,10 +172,10 @@ Medium-size chunks: each is a coherent slice (about 20 to 40 minutes of work, 5 
 **Phase 1: scaffolding and MVP (AI stubbed)**
 
 1. **Scaffolding:** monorepo, TypeScript, lint, vitest, `docker-compose.yml` for Postgres, server health endpoint, client "hello", README skeleton, `DECISIONS.md`.
-2. **Database and seed data:** schema, migrations, year partitioning on `feedback`, seeded users, and 30 to 50 messy requests with duplicates, near-duplicates and a few emerging themes. Until the AI triage chunk lands, a stub gives each request its own issue.
+2. **Database and seed data:** schema, migrations, year partitioning on `feedback`, seeded users, and 30 to 50 messy requests with duplicates, near-duplicates and a few emerging themes. Until the AI triage chunk lands, a stub groups requests by their hidden theme label and applies a demo overlay (statuses, tickets, "Me too"), see DECISIONS 30.
 3. **Core API (done):** fake-identity middleware (`X-User-Id`, PM-only guard), `POST /feedback`, `GET /feedback/:issue_id`, `GET /issues` with `demand_score` sorting and the status, priority and `updated_at` filters, with tests (including `updated_at` rules).
 4. **PM and support API (done, built tests-first):** *(first step was architecture follow-up A, see below)* `PATCH /issues/:id` (priority, status, archive), notes, "Me too" (one per user per issue), `POST /jobs/refresh`, and bulk ticket creation through the mock `TicketProvider` that sets `IN_BACKLOG`, with tests.
-5. **Web: core screens:** *(first step: architecture follow-up B, see below)* fake login dropdown, Submit page, and the Issues table with expandable feedback, the filter bar (URL query string), "Me too", ticket key and target date.
+5. **Web: core screens (done, built tests-first):** *(first step was architecture follow-up B, see below; it also added `supportedIssueIds` to `GET /issues`)* fake login dropdown, Submit page, and the Issues table with expandable feedback, the filter bar (URL query string), "Me too", ticket key and target date.
 6. **Web: PM controls:** priority and status dropdowns, notes modal, archive confirm modal and "Show archived" toggle, bulk select with create tickets, and the Refresh now button with "last refreshed at".
 
 **Phase 2: AI triage**

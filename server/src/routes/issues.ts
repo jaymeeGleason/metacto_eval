@@ -23,15 +23,14 @@ export const issuesRouter = (db: Db, tickets: TicketProvider): Router => {
 
   router.get(API_ROUTES.ISSUES, async (req, res) => {
     const query = listIssuesQuerySchema.parse(req.query);
-    res.json(
-      await listIssues(db, {
-        statuses: query.status,
-        priorities: query.priority,
-        updatedFrom: query.updated_from,
-        updatedTo: query.updated_to,
-        includeArchived: query.include_archived,
-      }),
-    );
+    const filters = {
+      statuses: query.status,
+      priorities: query.priority,
+      updatedFrom: query.updated_from,
+      updatedTo: query.updated_to,
+      includeArchived: query.include_archived,
+    };
+    res.json(await listIssues(db, filters, req.user));
   });
 
   // Declared before the /:issueId routes so "tickets" is never read as an issue id.
